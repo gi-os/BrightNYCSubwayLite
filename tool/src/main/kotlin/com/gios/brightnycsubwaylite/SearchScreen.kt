@@ -1,19 +1,14 @@
 package com.gios.brightnycsubwaylite
 
 import android.view.KeyEvent
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.viewModelScope
 import com.gios.brightnycsubwaylite.data.Catalog
@@ -32,17 +27,13 @@ import com.gios.brightnycsubwaylite.ui.searchButton
 import com.thelightphone.sdk.LightScreen
 import com.thelightphone.sdk.LightViewModel
 import com.thelightphone.sdk.SealedLightActivity
-import com.thelightphone.sdk.SimpleLightScreen
-import com.thelightphone.sdk.rememberKeyboardOptions
+import com.thelightphone.sdk.textentry.LightTextEditResult
 import com.thelightphone.sdk.ui.LightIcons
 import com.thelightphone.sdk.ui.LightText
-import com.thelightphone.sdk.ui.LightTextInputEditor
 import com.thelightphone.sdk.ui.LightTextVariant
-import com.thelightphone.sdk.ui.LightTheme
-import com.thelightphone.sdk.ui.LightThemeController
-import com.thelightphone.sdk.ui.LightThemeTokens
 import com.thelightphone.sdk.ui.gridUnitsAsDp
 import com.thelightphone.sdk.ui.lightClickable
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -101,8 +92,8 @@ class SearchViewModel(
  *
  * [from] is the station whose page search was opened from, if it was one. It is handed to
  * the station that is picked, which then says which trains run to it from there. One
- * quiet line says so, where the rider types and over what they find: nothing else in the
- * tool tells them it can do this. Opened from anywhere else, search says nothing extra.
+ * quiet line over what they find says so: nothing else in the tool tells them it can do
+ * this. Opened from anywhere else, search says nothing extra.
  */
 class SearchScreen(
     sealedActivity: SealedLightActivity,
@@ -127,29 +118,34 @@ class SearchScreen(
     override fun onKeyUp(keyCode: Int, event: KeyEvent) =
         wheel.dispatch(event) || super.onKeyUp(keyCode, event)
 
-    /** Set while the keyboard is the screen on top of this one. */
-    private var keyboardOpen = false
-
-    /** Goes up each time the keyboard closes and this screen is showing again. */
-    private var keyboardReturns by mutableIntStateOf(0)
-
+    /**
+     * Opens Light's keyboard through the SDK: the system keyboard where LightOS has one, the
+     * built-in one otherwise. Return searches, as the button does.
+     */
     private fun openKeyboard() {
-        keyboardOpen = true
-        navigateTo<String?>(
-            screenFactory = { TextInputScreen(it, "Search stations", viewModel.query.value.orEmpty(), viewModel.origin.value?.let(PlanWords::searching)) },
-            resultCallback = { typed ->
-                if (!typed.isNullOrBlank()) {
-                    page = Page()
-                    viewModel.search(typed)
+        editText(
+            title = "Search stations",
+            text = viewModel.query.value.orEmpty(),
+            // One line, so Return submits instead of starting a second one.
+            singleLine = true,
+            submitIcon = LightIcons.SEARCH,
+        ) { result ->
+            val typed = (result as? LightTextEditResult.Submitted)?.text
+            // The SDK can hand the result over while its own keyboard screen is still on top,
+            // where a goBack would be taken by that screen's closing. So it is acted on one
+            // turn of the main loop later, once that screen is gone.
+            CoroutineScope(Dispatchers.Main).launch {
+                when {
+                    !typed.isNullOrBlank() -> {
+                        page = Page()
+                        viewModel.search(typed)
+                    }
+                    // Backing out, or submitting an empty box, with nothing ever searched
+                    // leaves no results page to land on, so carry on back to where search
+                    // was opened.
+                    !viewModel.hasSearched -> goBack()
                 }
-            },
-        )
-    }
-
-    override fun willShow() {
-        if (keyboardOpen) {
-            keyboardOpen = false
-            keyboardReturns++
+            }
         }
     }
 
@@ -165,14 +161,6 @@ class SearchScreen(
                 viewModel.keyboardOffered = true
                 openKeyboard()
             }
-        }
-
-        // Backing out of the keyboard with nothing ever searched leaves no results page to
-        // land on, so carry on back to where search was opened. The SDK does not report a
-        // keyboard closed with back (no result is delivered), so this is checked when the
-        // screen reappears rather than in the keyboard's callback.
-        LaunchedEffect(keyboardReturns) {
-            if (keyboardReturns > 0 && !viewModel.hasSearched) goBack()
         }
 
         val searched = query
@@ -213,54 +201,3 @@ class SearchScreen(
         }
     }
 }
-
-/**
- * The full-screen Light keyboard, set up the way the person has it in LightOS. Returns what
- * was typed, or null if they backed out. The Return key searches, as the button does.
- *
- * With [note], one grey line stands under the line being typed on, in the room the kit
- * leaves empty above its keyboard.
- */
-class TextInputScreen(
-    sealedActivity: SealedLightActivity,
-    private val title: String,
-    private val initialValue: String = "",
-    private val note: String? = null,
-) : SimpleLightScreen<String?>(sealedActivity) {
-
-    @Composable
-    override fun Content() {
-        val textState = rememberTextFieldState(initialValue)
-        val keyboardOptionsFlow = rememberKeyboardOptions()
-        val themeColors by LightThemeController.colors.collectAsState()
-
-        LightTheme(colors = themeColors) {
-            Box {
-                LightTextInputEditor(
-                    title = title,
-                    state = textState,
-                    keyboardOptionsFlow = keyboardOptionsFlow,
-                    // An empty box is not a search. Return is one tap from the space bar, and
-                    // without this a stray press would close the keyboard and the search with it.
-                    onSubmit = { typed -> if (typed.isNotBlank()) goBack(typed.toString()) },
-                    onBack = { goBack(null) },
-                    submitIcon = LightIcons.SEARCH,
-                    // One line, so Return submits instead of starting a second one.
-                    singleLine = true,
-                    modifier = Modifier.background(LightThemeTokens.colors.background),
-                )
-                // The kit's editor has no place for a line of the tool's own, so it is laid
-                // over it: under the one line being typed on, at the editor's own margins.
-                if (note != null) {
-                    Note(note, Modifier.padding(start = NOTE_SIDE.gridUnitsAsDp(), end = NOTE_SIDE.gridUnitsAsDp(), top = NOTE_TOP.gridUnitsAsDp()))
-                }
-            }
-        }
-    }
-}
-
-/** The editor's side margin, in grid units. */
-private const val NOTE_SIDE = 2f
-
-/** How far down the screen the editor's underline ends, in grid units, with a little air under it. */
-private const val NOTE_TOP = 7.5f
