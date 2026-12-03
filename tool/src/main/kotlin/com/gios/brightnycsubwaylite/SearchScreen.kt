@@ -33,6 +33,7 @@ import com.thelightphone.sdk.ui.LightText
 import com.thelightphone.sdk.ui.LightTextVariant
 import com.thelightphone.sdk.ui.gridUnitsAsDp
 import com.thelightphone.sdk.ui.lightClickable
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -130,14 +131,20 @@ class SearchScreen(
             submitIcon = LightIcons.SEARCH,
         ) { result ->
             val typed = (result as? LightTextEditResult.Submitted)?.text
-            when {
-                !typed.isNullOrBlank() -> {
-                    page = Page()
-                    viewModel.search(typed)
+            // The SDK can hand the result over while its own keyboard screen is still on top,
+            // where a goBack would be taken by that screen's closing. So it is acted on one
+            // turn of the main loop later, once that screen is gone.
+            CoroutineScope(Dispatchers.Main).launch {
+                when {
+                    !typed.isNullOrBlank() -> {
+                        page = Page()
+                        viewModel.search(typed)
+                    }
+                    // Backing out, or submitting an empty box, with nothing ever searched
+                    // leaves no results page to land on, so carry on back to where search
+                    // was opened.
+                    !viewModel.hasSearched -> goBack()
                 }
-                // Backing out, or submitting an empty box, with nothing ever searched leaves
-                // no results page to land on, so carry on back to where search was opened.
-                !viewModel.hasSearched -> goBack()
             }
         }
     }
