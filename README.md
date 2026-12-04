@@ -27,10 +27,11 @@ Following a train only works while the tool is open and the screen is lit. Light
 One row of buttons along the bottom of every screen: nearby, search, refresh.
 
 <p>
-<img src="docs/screenshots/v2-01-home.png" width="24%" alt="Home with two saved stations">
-<img src="docs/screenshots/v2-02-station.png" width="24%" alt="A station page">
-<img src="docs/screenshots/v2-03-search.png" width="24%" alt="Search results for union">
-<img src="docs/screenshots/v2-04-nearby.png" width="24%" alt="Nearby stations">
+<img src="docs/screenshots/v2-01-home.png" width="19%" alt="Home with two saved stations">
+<img src="docs/screenshots/v2-02-station.png" width="19%" alt="A station page, with the direct train from the station searched from">
+<img src="docs/screenshots/v2-05-ride.png" width="19%" alt="Following a train: 6 stops to 14 St-Union Sq">
+<img src="docs/screenshots/v2-03-search.png" width="19%" alt="Search results for union">
+<img src="docs/screenshots/v2-04-nearby.png" width="19%" alt="Nearby stations">
 </p>
 
 ## How this relates to BrightTransit
