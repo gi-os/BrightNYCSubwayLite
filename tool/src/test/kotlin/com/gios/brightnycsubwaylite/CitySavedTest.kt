@@ -141,4 +141,32 @@ class CitySavedTest {
         runBlocking { phone.edit { it[stringPreferencesKey("city")] = "atlantis" } }
         assertNull(runBlocking { saved.startingCity() })
     }
+
+    @Test
+    fun favoritingALineInOneCityIsLearnedInEveryCity() {
+        runBlocking {
+            assertEquals(false, saved.favoritedALine.first())
+            saved.setCity(Boston)
+            saved.toggleRoute("RL")
+            assertEquals(true, saved.favoritedALine.first())
+            saved.setCity(NewYork)
+            // New York has no favorite of its own, and the hint is still done with.
+            assertEquals(emptySet(), saved.favoriteRoutes.first())
+            assertEquals(true, saved.favoritedALine.first())
+            // Taking the favorite off does not unlearn it.
+            saved.setCity(Boston)
+            saved.toggleRoute("RL")
+            assertEquals(true, saved.favoritedALine.first())
+        }
+    }
+
+    @Test
+    fun aPhoneThatHadNewYorkFavoritesBeforeCitiesHasLearnedItToo() {
+        val old = MemoryStore()
+        runBlocking { old.edit { it[stringPreferencesKey("favorite_routes")] = "L|6" } }
+        assertEquals(true, runBlocking { SavedStore(old, CoroutineScope(Dispatchers.Unconfined)).favoritedALine.first() })
+        val blank = MemoryStore()
+        runBlocking { blank.edit { it[stringPreferencesKey("favorite_routes")] = "" } }
+        assertEquals(false, runBlocking { SavedStore(blank, CoroutineScope(Dispatchers.Unconfined)).favoritedALine.first() })
+    }
 }

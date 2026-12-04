@@ -96,6 +96,10 @@ class StationViewModel(
         saved.favoriteRoutes.stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
 
     /** Taken as true until read, so the hint about trains does not flash up for someone who has no need of it. */
+    /** Whether a line has been favorited in any city. Taken as yes until read, so the hint does not flash up. */
+    val favoritedALine: StateFlow<Boolean> =
+        saved.favoritedALine.stateIn(viewModelScope, SharingStarted.Eagerly, true)
+
     val openedATrain: StateFlow<Boolean> =
         saved.openedATrain.stateIn(viewModelScope, SharingStarted.Eagerly, true)
 
@@ -191,6 +195,7 @@ class StationScreen(
         val isSaved by viewModel.isSaved.collectAsState()
         val favorites by viewModel.favorites.collectAsState()
         val openedATrain by viewModel.openedATrain.collectAsState()
+        val favoritedALine by viewModel.favoritedALine.collectAsState()
         val learned by viewModel.learned.collectAsState()
         val refreshing by viewModel.live.refreshing.collectAsState()
         val snapshot by viewModel.live.alerts.collectAsState()
@@ -244,7 +249,7 @@ class StationScreen(
                     alertsAsOf = snapshot.checkedAt.takeIf { snapshot.stale(now) },
                     now = now,
                     favorites = favorites,
-                    hint = StationHint.of(station.boroLabel, favorites.isNotEmpty(), openedATrain),
+                    hint = StationHint.of(station.boroLabel, favoritedALine, openedATrain),
                     onRoute = { viewModel.toggleFavorite(it) },
                     onTrains = { trains -> navigateTo({ TrainScreen(it, trains) }) },
                     wayHere = wayHere,

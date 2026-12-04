@@ -73,7 +73,7 @@ class SavedStore(
     suspend fun startingCity(): City? {
         val prefs = dataStore.data.first()
         Cities.byId(prefs[CITY])?.let { return it }
-        if (!(OLDER_KEYS.any { prefs[it] != null } || Hint.entries.any { prefs[it.preferenceKey] != null })) return null
+        if (!(OLDER_KEYS.any { prefs[it] != null } || Hint.entries.any { prefs[it.preferenceKey] != null } || prefs[FAVORITED_A_LINE] != null)) return null
         setCity(NewYork)
         return NewYork
     }
@@ -152,7 +152,23 @@ class SavedStore(
 
     suspend fun toggleStation(id: String) = toggle(STATIONS, id)
 
-    suspend fun toggleRoute(route: String) = toggle(ROUTES, route)
+    suspend fun toggleRoute(route: String) {
+        toggle(ROUTES, route)
+        // Favoriting a line is learned once, in whichever city it was done.
+        dataStore.edit { prefs -> if (prefs[ROUTES.of(prefs)].parts().isNotEmpty()) prefs[FAVORITED_A_LINE] = "1" }
+    }
+
+    /**
+     * True once a line has been favorited in any city, which is when the page stops saying
+     * it can be. Favorites belong to a city; this lesson does not. A phone from before
+     * cities that already holds favorites has learned it too.
+     */
+    val favoritedALine: Flow<Boolean> = dataStore.data
+        .map { prefs ->
+            prefs[FAVORITED_A_LINE] != null ||
+                prefs.asMap().any { (key, value) -> key.name.startsWith(ROUTES) && (value as? String).parts().isNotEmpty() }
+        }
+        .distinctUntilChanged()
 
     private suspend fun toggle(name: String, value: String) {
         dataStore.edit { prefs ->
@@ -178,6 +194,7 @@ class SavedStore(
         const val RIDE = "ride_in_progress"
         val CITY = stringPreferencesKey("city")
         val OPENED_A_TRAIN = stringPreferencesKey("opened_a_train")
+        val FAVORITED_A_LINE = stringPreferencesKey("favorited_a_line")
 
         /** What a version from before cities saved, under the names New York still uses. */
         val OLDER_KEYS = listOf(STATIONS, ROUTES, RIDE, OPENED_A_TRAIN.name).map { stringPreferencesKey(it) }
