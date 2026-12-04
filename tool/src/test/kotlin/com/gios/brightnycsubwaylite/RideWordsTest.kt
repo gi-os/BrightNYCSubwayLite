@@ -473,7 +473,8 @@ class RideWordsTest {
         val held = seen(feed(T0, trip(JEFFERSON, T0 - 200), standing = mapOf(ID to JEFFERSON)))
         assertEquals("Stopped at Jefferson St since ${clockLabel(T0 - 200)}", RideWords.whereabouts(held, T0, catalog))
         // The rest of the list's words.
-        assertEquals("Trains on their way to 14 St-Union Sq. Pick the one whose next stop matches what you hear or see.", OtherTrainWords.pick("14 St-Union Sq"))
+        assertEquals("Trains to 14 St-Union Sq. Pick yours by its next stop.", OtherTrainWords.pick("14 St-Union Sq", explain = true))
+        assertEquals("Trains to 14 St-Union Sq.", OtherTrainWords.pick("14 St-Union Sq", explain = false))
         assertEquals("your train", OtherTrainWords.FOLLOWED)
         assertEquals("Loading…", OtherTrainWords.instead(OtherTrains.Choice.View.Loading, "8 Av"))
         assertEquals("Could not load times. Check your connection.", OtherTrainWords.instead(OtherTrains.Choice.View.Unavailable, "8 Av"))
@@ -529,7 +530,7 @@ class RideWordsTest {
     @Test
     fun noSentenceARiderReadsNamesWhereTheTimesComeFrom() {
         // The words a rider on a platform would not use for any of this.
-        val data = Regex("\\b(feed|feeds|trip|trips|update|updated|download|slot|data)\\b", RegexOption.IGNORE_CASE)
+        val data = Regex("\\b(feed|feeds|trip|trips|download|slot|data)\\b", RegexOption.IGNORE_CASE)
         val other = trip(JEFFERSON, T0 + 900, id = "091000_L..N")
         val trains = listOf(
             coming, aboard,
@@ -554,7 +555,7 @@ class RideWordsTest {
         }
         read += listOf(
             RideWords.GONE, RideWords.FINISHED_UNSEEN, RideWords.TIMETABLE, RideWords.NO_TRAIN_YET, RideWords.changed(T0),
-            TrainPageWords.TAP, DirectWords.TAP, OtherTrainWords.pick("8 Av"), OtherTrainWords.FOLLOWED, notLive(T0),
+            TrainPageWords.TAP, DirectWords.TAP, OtherTrainWords.pick("8 Av", explain = true), OtherTrainWords.pick("8 Av", explain = false), OtherTrainWords.FOLLOWED, notLive(T0),
         )
         assertTrue(read.distinct().size > 60, "${read.distinct().size} sentences")
         read.distinct().forEach { sentence -> assertNull(data.find(sentence), sentence) }

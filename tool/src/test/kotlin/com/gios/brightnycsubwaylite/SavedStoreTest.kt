@@ -11,6 +11,7 @@ import com.gios.brightnycsubwaylite.ByHand.seen
 import com.gios.brightnycsubwaylite.ByHand.trip
 import com.gios.brightnycsubwaylite.data.Ride
 import com.gios.brightnycsubwaylite.data.SavedStore
+import com.gios.brightnycsubwaylite.data.SavedStore.Hint
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -90,5 +91,45 @@ class SavedStoreTest {
             saved.noteTrainOpened()
             assertTrue(saved.openedATrain.first())
         }
+    }
+
+    @Test
+    fun aHowToLineIsLearnedOnce() {
+        runBlocking {
+            assertEquals(emptySet(), saved.learned.first())
+            saved.learn(Hint.SEARCH_FROM)
+            assertEquals(setOf(Hint.SEARCH_FROM), saved.learned.first())
+            saved.learn(Hint.SEARCH_FROM)
+            saved.learn(Hint.OTHER_TRAIN)
+            assertEquals(setOf(Hint.SEARCH_FROM, Hint.OTHER_TRAIN), saved.learned.first())
+        }
+    }
+
+    @Test
+    fun learningDoesNotTouchWhatElseIsSaved() {
+        runBlocking {
+            saved.toggleStation("625")
+            saved.learn(Hint.RIDE)
+            assertEquals(listOf("625"), saved.stationIds.first())
+            assertFalse(saved.openedATrain.first())
+        }
+    }
+
+    @Test
+    fun startingARideLearnsTheRideHintAndEndingItDoesNotForgetIt() {
+        runBlocking { assertFalse(Hint.RIDE in saved.learned.first()) }
+        saved.setRide(toUnionSq)
+        runBlocking { assertTrue(Hint.RIDE in saved.learned.first()) }
+        saved.setRide(null)
+        runBlocking {
+            assertNull(saved.ride.first())
+            assertEquals(setOf(Hint.RIDE), saved.learned.first())
+        }
+    }
+
+    @Test
+    fun noHintIsLearnedByEndingARideThatNeverStarted() {
+        saved.setRide(null)
+        runBlocking { assertEquals(emptySet(), saved.learned.first()) }
     }
 }

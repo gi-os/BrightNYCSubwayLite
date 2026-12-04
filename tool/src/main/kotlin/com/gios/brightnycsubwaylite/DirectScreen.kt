@@ -15,6 +15,8 @@ import com.gios.brightnycsubwaylite.data.Board
 import com.gios.brightnycsubwaylite.data.Catalog
 import com.gios.brightnycsubwaylite.data.Change
 import com.gios.brightnycsubwaylite.data.Plan
+import com.gios.brightnycsubwaylite.data.SavedStore
+import com.gios.brightnycsubwaylite.data.SavedStore.Hint
 import com.gios.brightnycsubwaylite.hw.WheelBus
 import com.gios.brightnycsubwaylite.hw.dispatch
 import com.gios.brightnycsubwaylite.ui.Action
@@ -37,10 +39,13 @@ import com.thelightphone.sdk.SimpleLightScreen
 import com.thelightphone.sdk.ui.LightBarButton
 import com.thelightphone.sdk.ui.gridUnitsAsDp
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 class DirectViewModel(
+    saved: SavedStore,
     private val catalog: suspend () -> Catalog,
     from: String,
     to: String,
@@ -50,6 +55,10 @@ class DirectViewModel(
 
     private val _names = MutableStateFlow<Catalog?>(null)
     val names: StateFlow<Catalog?> = _names
+
+    /** The how-to lines that have done their work. Taken as all of them until read, so none flashes up. */
+    val learned: StateFlow<Set<Hint>> =
+        saved.learned.stateIn(viewModelScope, SharingStarted.Eagerly, Hint.entries.toSet())
 
     init {
         // The station page this was opened from has just fetched the same feeds, so the
@@ -121,7 +130,7 @@ class DirectScreen(
 
     override fun createViewModel(): DirectViewModel {
         val readAsset = lightContext::readAsset
-        return DirectViewModel({ Subway.catalog(readAsset) }, from, to)
+        return DirectViewModel(Subway.saved(lightContext.dataStore), { Subway.catalog(readAsset) }, from, to)
     }
 
     private val wheel = WheelBus()
@@ -139,6 +148,7 @@ class DirectScreen(
         val refreshing by viewModel.live.refreshing.collectAsState()
         val now by viewModel.live.now.collectAsState()
         val catalog by viewModel.names.collectAsState()
+        val tap = Hint.RIDE !in viewModel.learned.collectAsState().value
         val names = catalog
         val plan = following.plan
         val view = remember(plan, now) { plan?.view(now, after) }
@@ -168,13 +178,13 @@ class DirectScreen(
             },
         ) {
             if (names != null && plan != null && view != null && (trains != null || changes.isNotEmpty())) {
-                DirectPage(plan, view, changes, now, names)
+                DirectPage(tap, plan, view, changes, now, names)
             }
         }
     }
 
     @Composable
-    private fun DirectPage(plan: Plan, view: Plan.View, changes: List<Change>, now: Long, names: Catalog) {
+    private fun DirectPage(tap: Boolean, plan: Plan, view: Plan.View, changes: List<Change>, now: Long, names: Catalog) {
         val trains = view as? Plan.View.Trains
         val unchecked = when (view) {
             is Plan.View.Trains -> view.unchecked.takeIf { it.isNotEmpty() }
@@ -213,8 +223,8 @@ class DirectScreen(
                         }
                     }
                 }
-                if (trains != null) Note(DirectWords.TAP, Modifier.padding(top = 0.5f.gridUnitsAsDp()))
-                if (changes.isNotEmpty()) Note(PlanWords.CHANGE_TAP, Modifier.padding(top = if (trains != null) 0f.gridUnitsAsDp() else 0.5f.gridUnitsAsDp()))
+                if (tap && trains != null) Note(DirectWords.TAP, Modifier.padding(top = 0.5f.gridUnitsAsDp()))
+                if (tap && changes.isNotEmpty()) Note(PlanWords.CHANGE_TAP, Modifier.padding(top = if (trains != null) 0f.gridUnitsAsDp() else 0.5f.gridUnitsAsDp()))
             }
         }
     }

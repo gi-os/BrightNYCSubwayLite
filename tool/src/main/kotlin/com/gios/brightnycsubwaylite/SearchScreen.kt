@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.viewModelScope
 import com.gios.brightnycsubwaylite.data.Catalog
 import com.gios.brightnycsubwaylite.data.SavedStore
+import com.gios.brightnycsubwaylite.data.SavedStore.Hint
 import com.gios.brightnycsubwaylite.data.Station
 import com.gios.brightnycsubwaylite.hw.WheelBus
 import com.gios.brightnycsubwaylite.hw.dispatch
@@ -60,6 +61,11 @@ class SearchViewModel(
 
     val favorites: StateFlow<Set<String>> =
         saved.favoriteRoutes.stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
+
+
+    /** The how-to lines that have done their work. Taken as all of them until read, so none flashes up. */
+    val learned: StateFlow<Set<Hint>> =
+        saved.learned.stateIn(viewModelScope, SharingStarted.Eagerly, Hint.entries.toSet())
 
     /** The keyboard opens by itself the first time only; coming back from a station must not reopen it. */
     var keyboardOffered = false
@@ -155,6 +161,7 @@ class SearchScreen(
         val results by viewModel.results.collectAsState()
         val favorites by viewModel.favorites.collectAsState()
         val origin by viewModel.origin.collectAsState()
+        val learned by viewModel.learned.collectAsState()
 
         LaunchedEffect(Unit) {
             if (!viewModel.keyboardOffered) {
@@ -177,7 +184,7 @@ class SearchScreen(
             },
             actions = if (searched != null && results.isEmpty()) listOf(Action("SEARCH AGAIN") { openKeyboard() }) else emptyList(),
         ) {
-            origin?.let { Note(PlanWords.searching(it), Modifier.padding(bottom = 0.75f.gridUnitsAsDp())) }
+            origin?.takeIf { Hint.SEARCH_FROM !in learned }?.let { Note(PlanWords.searching(it), Modifier.padding(bottom = 0.75f.gridUnitsAsDp())) }
             results.forEach { station ->
                 key(searched, station.id) {
                     FadeIn {

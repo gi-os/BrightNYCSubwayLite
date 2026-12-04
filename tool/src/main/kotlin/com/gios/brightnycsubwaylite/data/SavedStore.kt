@@ -47,7 +47,14 @@ class SavedStore(
         scope.launch {
             for (latest in rides) {
                 runCatching {
-                    dataStore.edit { prefs -> if (latest is Ride) prefs[RIDE] = latest.encode() else prefs.remove(RIDE) }
+                    dataStore.edit { prefs ->
+                        if (latest is Ride) {
+                            prefs[RIDE] = latest.encode()
+                            prefs[Hint.RIDE.preferenceKey] = "1"
+                        } else {
+                            prefs.remove(RIDE)
+                        }
+                    }
                 }
             }
         }
@@ -80,6 +87,31 @@ class SavedStore(
 
     suspend fun noteTrainOpened() {
         dataStore.edit { it[OPENED_A_TRAIN] = "1" }
+    }
+
+    /** A how-to line the tool says until the rider has done the thing once. */
+    enum class Hint(internal val key: String) {
+        /** A ride has been started: a stop tapped on a train's page, or a train tapped in a list of ways there. */
+        RIDE("started_a_ride"),
+
+        /** A station has been opened from a search that began on another station's page. */
+        SEARCH_FROM("searched_from_a_station"),
+
+        /** A train has been picked from the list of other trains. */
+        OTHER_TRAIN("picked_another_train"),
+        ;
+
+        internal val preferenceKey: Preferences.Key<String> get() = stringPreferencesKey(key)
+    }
+
+    /** The how-to lines that have done their work. */
+    val learned: Flow<Set<Hint>> = dataStore.data
+        .map { prefs -> Hint.entries.filter { prefs[it.preferenceKey] != null }.toSet() }
+        .distinctUntilChanged()
+
+    /** Marks [hint] as done. Harmless to call again. */
+    suspend fun learn(hint: Hint) {
+        dataStore.edit { it[hint.preferenceKey] = "1" }
     }
 
     /** Rewrites the saved list in today's ids if an older version wrote it. See [Catalog.canonicalIds]. */

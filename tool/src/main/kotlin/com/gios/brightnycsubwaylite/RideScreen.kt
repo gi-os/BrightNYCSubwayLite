@@ -22,6 +22,7 @@ import com.gios.brightnycsubwaylite.data.GtfsRealtime
 import com.gios.brightnycsubwaylite.data.Ride
 import com.gios.brightnycsubwaylite.data.Routes
 import com.gios.brightnycsubwaylite.data.SavedStore
+import com.gios.brightnycsubwaylite.data.SavedStore.Hint
 import com.gios.brightnycsubwaylite.data.Train
 import com.gios.brightnycsubwaylite.hw.WheelBus
 import com.gios.brightnycsubwaylite.hw.dispatch
@@ -48,7 +49,9 @@ import com.thelightphone.sdk.ui.LightTextVariant
 import com.thelightphone.sdk.ui.gridUnitsAsDp
 import com.thelightphone.sdk.ui.lightClickable
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /**
@@ -56,7 +59,7 @@ import kotlinx.coroutines.launch
  * say. Leaving the screen ends it.
  */
 class RideViewModel(
-    saved: SavedStore,
+    private val saved: SavedStore,
     catalog: suspend () -> Catalog,
     start: Ride,
     resumed: Boolean,
@@ -73,7 +76,10 @@ class RideViewModel(
 
     /** The rider says they are on [train]. */
     fun switchTo(train: Train) {
-        viewModelScope.launch { ride.switchTo(train) }
+        viewModelScope.launch {
+            ride.switchTo(train)
+            runCatching { saved.learn(Hint.OTHER_TRAIN) }
+        }
     }
 
     override fun onScreenShow(screen: SimpleLightScreen<Unit>) {
@@ -213,11 +219,16 @@ private fun RideStatement(says: RideWords.Statement, next: Action?) {
 
 /** The list of other trains for a ride. What it holds and when it asks again is [LiveOtherTrains]'s to say. */
 class OtherTrainViewModel(
+    saved: SavedStore,
     catalog: suspend () -> Catalog,
     ride: Ride,
 ) : LightViewModel<Train>() {
 
     val live = LiveOtherTrains(viewModelScope, catalog, ride)
+
+    /** The how-to lines that have done their work. Taken as all of them until read, so none flashes up. */
+    val learned: StateFlow<Set<Hint>> =
+        saved.learned.stateIn(viewModelScope, SharingStarted.Eagerly, Hint.entries.toSet())
 
     private val _names = MutableStateFlow<Catalog?>(null)
     val names: StateFlow<Catalog?> = _names
@@ -331,7 +342,7 @@ class OtherTrainScreen(
 
     override fun createViewModel(): OtherTrainViewModel {
         val readAsset = lightContext::readAsset
-        return OtherTrainViewModel({ Subway.catalog(readAsset) }, ride)
+        return OtherTrainViewModel(Subway.saved(lightContext.dataStore), { Subway.catalog(readAsset) }, ride)
     }
 
     private val wheel = WheelBus()
@@ -349,6 +360,7 @@ class OtherTrainScreen(
         val refreshing by viewModel.live.refreshing.collectAsState()
         val now by viewModel.live.now.collectAsState()
         val catalog by viewModel.names.collectAsState()
+        val explain = Hint.OTHER_TRAIN !in viewModel.learned.collectAsState().value
         val names = catalog
         val view = choice.view(now)
         val trains = (view as? OtherTrains.Choice.View.Trains)?.trains
@@ -367,7 +379,7 @@ class OtherTrainScreen(
             if (names != null && view is OtherTrains.Choice.View.Trains && trains != null) {
                 FadeIn {
                     Column(modifier = Modifier.fillMaxWidth()) {
-                        Note(text = OtherTrainWords.pick(to), modifier = Modifier.padding(bottom = 0.75f.gridUnitsAsDp()))
+                        Note(text = OtherTrainWords.pick(to, explain), modifier = Modifier.padding(bottom = 0.75f.gridUnitsAsDp()))
                         if (!view.live) Note(notLive(choice.asOf, "Trains"), Modifier.padding(bottom = 0.4f.gridUnitsAsDp()))
                         Column(modifier = Modifier.dimWhileRefreshing()) {
                             trains.forEach { train ->
@@ -398,7 +410,8 @@ internal object OtherTrainWords {
         is OtherTrains.Choice.View.Trains -> if (view.trains.isEmpty()) "No trains to $to right now." else null
     }
 
-    fun pick(to: String): String = "Trains on their way to $to. Pick the one whose next stop matches what you hear or see."
+    fun pick(to: String, explain: Boolean): String =
+        if (explain) "Trains to $to. Pick yours by its next stop." else "Trains to $to."
 
     const val FOLLOWED = "your train"
 }

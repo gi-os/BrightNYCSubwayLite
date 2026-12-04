@@ -83,7 +83,7 @@ class NextStepsTest {
 
     @Test
     fun takingAStationOffHomeIsAskedFirstInPlainWords() {
-        assertEquals("Remove Morgan Av from your saved stations?", ConfirmWords.unsave("Morgan Av"))
+        assertEquals("Unsave Morgan Av?", ConfirmWords.unsave("Morgan Av"))
         assertEquals("UNSAVE", ConfirmWords.REMOVE)
         assertEquals("CANCEL", ConfirmWords.KEEP)
     }

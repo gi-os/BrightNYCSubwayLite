@@ -18,6 +18,7 @@ import com.gios.brightnycsubwaylite.data.Catalog
 import com.gios.brightnycsubwaylite.data.Ride
 import com.gios.brightnycsubwaylite.data.Routes
 import com.gios.brightnycsubwaylite.data.SavedStore
+import com.gios.brightnycsubwaylite.data.SavedStore.Hint
 import com.gios.brightnycsubwaylite.data.Sighting
 import com.gios.brightnycsubwaylite.data.Train
 import com.gios.brightnycsubwaylite.hw.WheelBus
@@ -44,7 +45,9 @@ import com.thelightphone.sdk.ui.LightTextVariant
 import com.thelightphone.sdk.ui.gridUnitsAsDp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /**
@@ -76,6 +79,10 @@ class TrainViewModel(
     /** The stations, once parsed. They are what turns a stop's id into its name. */
     private val _names = MutableStateFlow<Catalog?>(null)
     val names: StateFlow<Catalog?> = _names
+
+    /** The how-to lines that have done their work. Taken as all of them until read, so none flashes up. */
+    val learned: StateFlow<Set<Hint>> =
+        saved.learned.stateIn(viewModelScope, SharingStarted.Eagerly, Hint.entries.toSet())
 
     init {
         // As on a station page: started on the main thread and, with the feed already in
@@ -168,6 +175,7 @@ class TrainScreen(
         val refreshing by viewModel.live.refreshing.collectAsState()
         val now by viewModel.live.now.collectAsState()
         val catalog by viewModel.names.collectAsState()
+        val tap = Hint.RIDE !in viewModel.learned.collectAsState().value
         val train = following.train
         val names = catalog
         val here = names?.stopName(ref.platform).orEmpty()
@@ -198,6 +206,7 @@ class TrainScreen(
         ) {
             if (train != null && names != null && sighting != null) {
                 TrainPage(
+                    tap = tap,
                     train = train,
                     sighting = sighting,
                     here = here,
@@ -210,7 +219,7 @@ class TrainScreen(
     }
 
     @Composable
-    private fun TrainPage(train: Train, sighting: Sighting, here: String, now: Long, names: Catalog, onStop: (Train.Stop) -> Unit) {
+    private fun TrainPage(tap: Boolean, train: Train, sighting: Sighting, here: String, now: Long, names: Catalog, onStop: (Train.Stop) -> Unit) {
         val top = RideWords.top(sighting, here, now, names)
         val live = train.grade(now) == Train.Grade.LIVE
         val stops = train.stopsAfter(ref.platform)
@@ -222,7 +231,7 @@ class TrainScreen(
                     if (top.detail.isNotEmpty()) Note(top.detail)
                     TrainPageWords.changed(train, sighting)?.let { Note(it) }
                     Spacer(Modifier.height(0.75f.gridUnitsAsDp()))
-                    if (stops.isNotEmpty()) Note(TrainPageWords.TAP, Modifier.padding(bottom = 0.25f.gridUnitsAsDp()))
+                    if (tap && stops.isNotEmpty()) Note(TrainPageWords.TAP, Modifier.padding(bottom = 0.25f.gridUnitsAsDp()))
                     stops.forEach { stop ->
                         key(stop.id) {
                             StopRow(

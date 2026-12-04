@@ -165,11 +165,11 @@ class PlanWordsTest {
 
     @Test
     fun searchOpenedFromAStationSaysWhatOpeningAStationWillShow() {
-        assertEquals("Open a station to see trains to it from Morgan Av.", PlanWords.searching(morgan))
+        assertEquals("Pick a station to see trains from Morgan Av.", PlanWords.searching(morgan))
         // It holds up with the longest name there is: one sentence, and the name whole.
         val longest = catalog.stations.maxBy { it.name.length }
         assertEquals("Sutphin Blvd-Archer Av-JFK Airport", longest.name)
-        assertEquals("Open a station to see trains to it from Sutphin Blvd-Archer Av-JFK Airport.", PlanWords.searching(longest))
+        assertEquals("Pick a station to see trains from Sutphin Blvd-Archer Av-JFK Airport.", PlanWords.searching(longest))
         assertTrue(catalog.stations.all { PlanWords.searching(it).length <= 76 })
     }
 

@@ -53,7 +53,7 @@ class WhereaboutsTest {
     @Test
     fun aFixFromBeforeTheRideSaysWhenItIsFrom() {
         val boarded = judge(fix(ageMs = 25 * MINUTE))
-        assertEquals("Location from ${clockLabel((NOW - 25 * MINUTE) / 1000)}.", basisNote(boarded))
+        assertEquals("Location as of ${clockLabel((NOW - 25 * MINUTE) / 1000)}.", basisNote(boarded))
     }
 
     @Test
@@ -95,8 +95,8 @@ class WhereaboutsTest {
     @Test
     fun aFixBothOldAndWideSaysBothThings() {
         val at = (NOW - 10 * MINUTE) / 1000
-        assertEquals("Location from ${clockLabel(at)}.", basisNote(Whereabouts.Earlier(MORGAN_LAT, MORGAN_LON, at, close = true)))
-        assertEquals("Approximate location from ${clockLabel(at)}.", basisNote(Whereabouts.Earlier(MORGAN_LAT, MORGAN_LON, at, close = false)))
+        assertEquals("Location as of ${clockLabel(at)}.", basisNote(Whereabouts.Earlier(MORGAN_LAT, MORGAN_LON, at, close = true)))
+        assertEquals("Approximate location as of ${clockLabel(at)}.", basisNote(Whereabouts.Earlier(MORGAN_LAT, MORGAN_LON, at, close = false)))
     }
 
     @Test
@@ -312,7 +312,7 @@ class NearbySearchTest {
         phone.answers = listOf(fix(ageMs = 12 * MINUTE))
         look()
         assertTrue(state.stations.all { it.meters != null })
-        assertEquals("Location from ${clockLabel((NOW - 12 * MINUTE) / 1000)}.", basisNote(state.basis))
+        assertEquals("Location as of ${clockLabel((NOW - 12 * MINUTE) / 1000)}.", basisNote(state.basis))
     }
 
     @Test
@@ -323,7 +323,7 @@ class NearbySearchTest {
             assertEquals("Morgan Av", look()?.name)
             assertEquals(8, state.stations.size)
             assertTrue(state.stations.all { it.meters == null }, "accuracy $accuracy")
-            assertEquals("Approximate location from ${clockLabel((NOW - 12 * MINUTE) / 1000)}.", basisNote(state.basis))
+            assertEquals("Approximate location as of ${clockLabel((NOW - 12 * MINUTE) / 1000)}.", basisNote(state.basis))
         }
     }
 
