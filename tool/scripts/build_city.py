@@ -82,6 +82,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 CITIES = {
     "boston": {
         "zip": "https://cdn.mbta.com/MBTA_GTFS.zip",
+        # A line needs 5% of the busiest line's trips at a stop to count as running there. The
+        # odd trips seen are under 1% (12 against 1,950); every regular line is far above 5%.
+        "regular_share": 0.05,
         "routes": {
             "Red": ("RL", "RL", "Red Line"),
             "Mattapan": ("M", "ML", "Mattapan Line"),
@@ -469,6 +472,7 @@ def build(city):
     # child stop -> routes and (route, dir) calling there; terminals per (child, dir)
     child_routes = defaultdict(set)
     child_rd = defaultdict(set)
+    child_trips = defaultdict(Counter)  # child stop -> trips of each route that call there
     last = {}  # trip -> (seq, stop)
     seen_stops = {}
     by_trip = {}
@@ -479,11 +483,26 @@ def build(city):
         sid = st["stop_id"]
         child_routes[sid].add(t[0])
         child_rd[sid].add(t)
+        child_trips[sid][t[0]] += 1
         seq = int(st["stop_sequence"])
         cur = last.get(st["trip_id"])
         if cur is None or seq > cur[0]:
             last[st["trip_id"]] = (seq, sid)
         by_trip.setdefault(st["trip_id"], set()).add(sid)
+
+    # A route is one of a stop's lines only if it runs there in regular service. A few odd
+    # trips are not a line: the MBTA schedules 12 Green Line B and C trips a day through
+    # Science Park/West End, where the D and E run 1,950, and B and C do not stop there.
+    # Where the city's entry says so ("regular_share"), a route with fewer trips than that
+    # share of the busiest route's, at the same stop, is left out of the stop's lines (the
+    # stop still maps, so a realtime trip is still read). It is for a city whose routes are
+    # all alike in size: LIRR's City Terminal Zone is one route that every branch passes
+    # through, and would put the rest under any share.
+    share = cfg.get("regular_share")
+    for sid, counts in child_trips.items():
+        if share:
+            top = max(counts.values())
+            child_routes[sid] = {r for r, n in counts.items() if n >= share * top}
 
     # terminal parent name per trip
     term = {tid: stops[parent_of(sid)]["stop_name"] if parent_of(sid) in stops
@@ -557,7 +576,8 @@ def build(city):
                 signs[side] = sign_for(cfg, directions, routes_here, dirid, ks, child_rd, by_trip, trips, term, name, headsign)
             records.append({
                 "stop": pstop,
-                "name": name if len(plats) == 1 else "%s (%s)" % (name, " / ".join(line_names)),
+                # What a rider calls the stop: the station's name, not the station and its lines.
+                "name": name,
                 "routes": labels,
                 "n": signs["n"],
                 "s": signs["s"],
