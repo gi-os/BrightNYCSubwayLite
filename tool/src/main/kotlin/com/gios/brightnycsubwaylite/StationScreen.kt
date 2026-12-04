@@ -495,7 +495,7 @@ private fun StationPage(
                     }
                 }
                 if (view.namesScheduledTrains()) {
-                    Note("Gray times are scheduled, not live.", Modifier.padding(bottom = 0.5f.gridUnitsAsDp()))
+                    Note("Gray times are scheduled.", Modifier.padding(bottom = 0.5f.gridUnitsAsDp()))
                 }
             }
         }

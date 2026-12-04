@@ -33,7 +33,7 @@ object RideWords {
     fun stops(count: Int): String = if (count == 1) "1 stop" else "$count stops"
 
     /** Said of a trip no train has yet, wherever its times are shown. */
-    const val TIMETABLE = "Scheduled times, not live."
+    const val TIMETABLE = "Scheduled times."
 
     /** "in about 6 min", or "now" for anything under half a minute. */
     private fun inAbout(time: Long, now: Long): String {

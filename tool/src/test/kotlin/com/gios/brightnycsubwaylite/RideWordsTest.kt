@@ -92,12 +92,12 @@ class RideWordsTest {
     @Test
     fun aTimetableSlotIsCalledScheduledAndNotATrain() {
         val slot = seen(feed(T0, trip(JEFFERSON, T0 + 600, assigned = false)))
-        assertEquals("Scheduled for ${clockLabel(T0 + 690)}" to "Hasn't left Jefferson St yet. Scheduled times, not live.", top(slot, T0))
+        assertEquals("Scheduled for ${clockLabel(T0 + 690)}" to "Hasn't left Jefferson St yet. Scheduled times.", top(slot, T0))
         // Asked about at the stop it sets out from, the stop is not named twice.
-        assertEquals("Scheduled for ${clockLabel(T0 + 600)}" to "Hasn't left yet. Scheduled times, not live.", top(slot, T0, from = JEFFERSON))
+        assertEquals("Scheduled for ${clockLabel(T0 + 600)}" to "Hasn't left yet. Scheduled times.", top(slot, T0, from = JEFFERSON))
         // On a ride each is a sentence of its own, so a long name never pushes the last of them off its two lines.
         assertEquals(
-            listOf(null, "Scheduled for ${clock(T0 + 690)}", "Hasn't left Jefferson St yet.", "Scheduled times, not live.", "Then 8 stops to 14 St-Union Sq.", "Your stop is after 3 Av."),
+            listOf(null, "Scheduled for ${clock(T0 + 690)}", "Hasn't left Jefferson St yet.", "Scheduled times.", "Then 8 stops to 14 St-Union Sq.", "Your stop is after 3 Av."),
             said(slot, T0),
         )
         // Once that is no longer fresh it says since when, like anything else on the screen.
@@ -111,14 +111,14 @@ class RideWordsTest {
         // has mostly gone by then, and the MTA names it some minutes later. So only that is said.
         val setsOut = T0 + 600
         val due = slot.then(feed(setsOut - 20, trip(JEFFERSON, setsOut, assigned = false)))
-        assertEquals("Hasn't left Jefferson St yet. Scheduled times, not live.", top(due, setsOut - 1).second)
-        assertEquals("No train yet. Scheduled times, not live.", top(due, setsOut).second)
-        assertEquals("Hasn't left yet. Scheduled times, not live.", top(due, setsOut - 1, from = JEFFERSON).second)
-        assertEquals("No train yet. Scheduled times, not live.", top(due, setsOut + 1, from = JEFFERSON).second)
-        assertEquals("No train yet. Scheduled times, not live.", top(overdue, T0 + 751).second)
+        assertEquals("Hasn't left Jefferson St yet. Scheduled times.", top(due, setsOut - 1).second)
+        assertEquals("No train yet. Scheduled times.", top(due, setsOut).second)
+        assertEquals("Hasn't left yet. Scheduled times.", top(due, setsOut - 1, from = JEFFERSON).second)
+        assertEquals("No train yet. Scheduled times.", top(due, setsOut + 1, from = JEFFERSON).second)
+        assertEquals("No train yet. Scheduled times.", top(overdue, T0 + 751).second)
         assertEquals("Hasn't left Jefferson St yet.", said(due, setsOut - 1)[2])
         assertEquals(
-            listOf(null, "Was scheduled for ${clock(T0 + 690)}", "No train yet.", "Scheduled times, not live.", "Then 8 stops to 14 St-Union Sq.", "Your stop is after 3 Av."),
+            listOf(null, "Was scheduled for ${clock(T0 + 690)}", "No train yet.", "Scheduled times.", "Then 8 stops to 14 St-Union Sq.", "Your stop is after 3 Av."),
             said(overdue, T0 + 751),
         )
         assertEquals("No train yet.", RideWords.NO_TRAIN_YET)

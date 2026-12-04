@@ -745,10 +745,10 @@ class ReplayTest {
             val page = RideWords.top(trip.seenFrom(sixtySeventh, now), "67 Av", now, catalog).detail
             if (now < setsOut) {
                 assertEquals("Hasn't left yet.", body.first())
-                assertEquals("Hasn't left Forest Hills-71 Av yet. Scheduled times, not live.", page)
+                assertEquals("Hasn't left Forest Hills-71 Av yet. Scheduled times.", page)
             } else {
                 assertEquals("No train yet.", body.first())
-                assertEquals("No train yet. Scheduled times, not live.", page)
+                assertEquals("No train yet. Scheduled times.", page)
             }
         }
         assertEquals(List(2) { true } + List(13) { false }, m.feeds.take(15).map { it.timestamp < setsOut })
