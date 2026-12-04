@@ -263,8 +263,9 @@ class LookupRewrite(private val routes: Map<String, String>, private val stops: 
  * file's two tables. The words are the header. The effect says how much it matters:
  * no service is a suspension, a reduced or delayed or detoured or modified service or a
  * moved stop is an alert, and everything else (extra service, an elevator out, no effect
- * at all) is a notice, which only a station's own page shows. They go suspensions first and
- * then by effect, and a feed's own order is kept among those of one effect.
+ * at all) is a notice, which only a station's own page shows. They go suspensions first,
+ * then the alerts, then the notices, each by effect, and a feed's own order is kept among
+ * those of one effect.
  *
  * What an alert names is turned into what the stations are matched on: a route through
  * [routes], a stop through [stops]. An alert that names no rail route and no rail stop is
@@ -288,8 +289,13 @@ class StandardAlerts(private val routes: Map<String, String>, private val stops:
             alert = alert.copy(selectors = selectors),
             text = Alerts.tidy(alert.header),
             suspended = effect == NO_SERVICE,
-            notice = effect !in ALERTS,
-            priority = if (effect in 1..LAST_EFFECT) LAST_EFFECT + 1 - effect else 0,
+            notice = effect != NO_SERVICE && effect !in ALERTS,
+            priority = when {
+                effect == NO_SERVICE -> 100
+                effect in ALERTS -> 50 + LAST_EFFECT + 1 - effect
+                effect in 1..LAST_EFFECT -> LAST_EFFECT + 1 - effect
+                else -> 0
+            },
             lineOf = { it },
             newestFirst = false,
         )

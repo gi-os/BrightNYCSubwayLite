@@ -4,9 +4,18 @@
 
 > **This is the Lite version.** BrightNYCSubway Lite is built only with Light's official SDK, so it can go in the Light Tool Library. It has the same features as the full app, [BrightTransit](https://github.com/gi-os/BrightTransit) ([on BrightMarket](https://brightmarket.gzl.dev/app/com.thelightphone.lightnycsubway/)), which is the sideloaded build of the same code.
 
-Live New York City subway arrivals for the Light Phone III, built with the official LightOS SDK for the Light Tool Library.
+Live subway and rail arrivals for the Light Phone III, built with the official LightOS SDK for the Light Tool Library.
 
-It reads the MTA's public GTFS-realtime feeds straight from the phone. There is no server in the middle and no API key.
+It reads each agency's public GTFS-realtime feeds straight from the phone. There is no server in the middle and no API key. The first time it opens it asks for a city, and Settings on Home changes it later.
+
+## Cities
+
+| City | System | What it covers |
+| --- | --- | --- |
+| New York | Subway | Every subway line and the Staten Island Railway, with the MTA's service alerts. |
+| Boston | The T | The Red, Orange, Blue and Green Lines and the Mattapan trolley, with the MBTA's service alerts. |
+
+Each city keeps its own saved stations, favorite lines and ride in progress. Changing city deletes nothing.
 
 ## What it does
 
@@ -40,7 +49,7 @@ The code comes from [gi-os/BrightTransit](https://github.com/gi-os/BrightTransit
 
 ## Data
 
-The phone talks to the MTA feeds and nothing else. Your saved station stays on the phone. The times to change trains come from the MTA's published schedule (`tool/scripts/transfers.txt`) and are built into the station file.
+The phone talks to the feeds of the city you chose (the MTA's or the MBTA's) and nothing else. Your saved station stays on the phone. The times to change trains come from the MTA's published schedule (`tool/scripts/transfers.txt`) and are built into the station file. Boston's station file is built from the MBTA's published schedule with `tool/scripts/build_city.py`.
 
 ## Build
 
