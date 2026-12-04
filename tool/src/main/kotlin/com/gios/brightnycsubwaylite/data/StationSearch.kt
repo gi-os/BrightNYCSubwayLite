@@ -16,8 +16,11 @@ package com.gios.brightnycsubwaylite.data
  *
  * If no station has every word, the stations with the most (and rarest) words still come
  * back, so a near miss shows something close instead of an empty page.
+ *
+ * A line can be asked for by more than its label. [lineWords] gives a city's own, by label:
+ * "red" finds the stations of the RL, and "red line" finds all of them and nothing else.
  */
-class StationSearch(stations: List<Station>) {
+class StationSearch(stations: List<Station>, lineWords: Map<String, List<String>> = emptyMap()) {
 
     private class Entry(
         val station: Station,
@@ -36,7 +39,7 @@ class StationSearch(stations: List<Station>) {
             station = st,
             nameWords = nameWords,
             otherWords = (st.aka.flatMap { words(it) } + words(st.boroLabel)).toSet(),
-            routes = st.routes.map { it.lowercase() }.toSet(),
+            routes = st.routes.flatMap { listOf(it.lowercase()) + lineWords[it].orEmpty() }.toSet(),
             plainName = nameWords.joinToString(" "),
             otherNames = st.aka.map { words(it).joinToString(" ") },
             avenues = st.avenues.flatMap { words(it) }.filterTo(HashSet()) { it != AV },

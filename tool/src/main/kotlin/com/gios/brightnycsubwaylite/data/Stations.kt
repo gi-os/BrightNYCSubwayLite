@@ -99,18 +99,39 @@ data class Station(
     }
 }
 
+/**
+ * [city] names the city the file is for. [stops] and [routes] are the two tables a city's
+ * feed is rewritten with, and a file for New York has neither: see [City.tripRewrite].
+ */
 @Serializable
-private data class StationsFile(val stations: List<Station>)
+private data class StationsFile(
+    val stations: List<Station>,
+    val city: String = "",
+    val stops: Map<String, String> = emptyMap(),
+    val routes: Map<String, String> = emptyMap(),
+)
 
-/** Every station, indexed the three ways the tool looks them up. */
-class Catalog(val stations: List<Station>) {
+/**
+ * Every station, indexed the three ways the tool looks them up.
+ *
+ * [feedStops] turns a stop id of the city's own feed into the id of the platform that holds
+ * it, and [feedRoutes] a route id of that feed into the label the stations use for the
+ * line. Both are empty where the feed already speaks in the station file's own ids.
+ * [lineWords] are the words search takes for a line besides its label, by label.
+ */
+class Catalog(
+    val stations: List<Station>,
+    val feedStops: Map<String, String> = emptyMap(),
+    val feedRoutes: Map<String, String> = emptyMap(),
+    lineWords: Map<String, List<String>> = emptyMap(),
+) {
     private val byId = stations.associateBy { it.id }
     private val byStop: Map<String, Pair<Station, Platform>> =
         stations.flatMap { st -> st.platforms.map { it.stop to (st to it) } }.toMap()
 
     private val sharedNames: Set<String> = stations.groupingBy { it.name }.eachCount().filterValues { it > 1 }.keys
 
-    val search = StationSearch(stations)
+    val search = StationSearch(stations, lineWords)
 
     fun station(id: String): Station? = byId[id]
 
@@ -152,6 +173,9 @@ class Catalog(val stations: List<Station>) {
     companion object {
         private val json = Json { ignoreUnknownKeys = true }
 
-        fun parse(text: String): Catalog = Catalog(json.decodeFromString<StationsFile>(text).stations)
+        fun parse(text: String): Catalog {
+            val file = json.decodeFromString<StationsFile>(text)
+            return Catalog(file.stations, file.stops, file.routes, Cities.byId(file.city)?.lineWords.orEmpty())
+        }
     }
 }

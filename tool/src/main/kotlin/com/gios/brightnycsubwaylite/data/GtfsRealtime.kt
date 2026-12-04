@@ -16,7 +16,9 @@ package com.gios.brightnycsubwaylite.data
  *   TripUpdate       trip              = 1
  *                    stop_time_update  = 2  (repeated, in the order the train runs)
  *   TripDescriptor   trip_id           = 1  ("085350_1..N15R")
+ *                    schedule_relationship = 4  (3 is canceled; read only for a city that rewrites trips)
  *                    route_id          = 5
+ *                    direction_id      = 6  (0 or 1; read only for a city that rewrites trips)
  *                    MTA extension     = 1001, holding is_assigned = 2 (a train has the trip)
  *   VehiclePosition  trip              = 1
  *                    current_status    = 4  (0 coming in, 1 stopped, 2 on its way; often left out)
@@ -25,9 +27,11 @@ package com.gios.brightnycsubwaylite.data
  *   StopTimeUpdate   arrival           = 2
  *                    departure         = 3
  *                    stop_id           = 4  ("L14N": parent stop + direction)
+ *                    schedule_relationship = 5  (1 is skipped; read only for a city that rewrites trips)
  *   StopTimeEvent    time              = 2  (unix seconds)
  *   Alert            active_period     = 1  (repeated)
  *                    informed_entity   = 5  (repeated)
+ *                    effect            = 7  (read only for a feed with no MTA extensions)
  *                    header_text       = 10
  *                    MTA extension     = 1001, holding alert_type = 3 ("Delays")
  *   TimeRange        start             = 1  (unix seconds)
@@ -62,6 +66,36 @@ object GtfsRealtime {
      */
     data class Trip(val route: String, val stops: List<StopTime>, val assigned: Boolean = true, val id: String = "")
 
+    /**
+     * A stop as the feed sends it, for a city whose feed has to be rewritten into the shape the
+     * engine reads. [skipped] is the feed's word that the train will not call here.
+     */
+    class RawStop(val stopId: String, val time: Long, val departsOnly: Boolean, val skipped: Boolean)
+
+    /**
+     * A trip as the feed sends it. [direction] is the feed's direction_id, null when it gives
+     * none, and [canceled] is its word that the trip will not run. [route] is empty for a
+     * feed that does not name one.
+     */
+    class RawTrip(
+        val id: String,
+        val route: String,
+        val direction: Int?,
+        val canceled: Boolean,
+        val assigned: Boolean,
+        val stops: List<RawStop>,
+    )
+
+    /**
+     * What a city does to each trip of its own feed before the engine sees it: it returns the
+     * trip as the engine reads it (a route as the station file labels it, stop ids that are a
+     * platform and one letter, N or S), or null to drop the trip. A feed that needs more than a
+     * table lookup, such as one with no route and no direction in it, gives its own.
+     */
+    fun interface TripRewrite {
+        fun rewrite(trip: RawTrip): Trip?
+    }
+
     enum class Status { INCOMING, STOPPED, MOVING }
 
     /**
@@ -91,9 +125,17 @@ object GtfsRealtime {
         val selectors: List<Selector>,
         val header: String,
         val type: String,
+        /** The standard GTFS-realtime effect (Alert field 7), 0 when not read: see [alerts]. */
+        val effect: Int = 0,
     )
 
     data class AlertFeed(val timestamp: Long, val alerts: List<Alert>)
+
+    /** TripDescriptor.schedule_relationship for a trip that will not run. */
+    private const val CANCELED = 3L
+
+    /** StopTimeUpdate.schedule_relationship for a stop the train will not call at. */
+    private const val SKIPPED = 1L
 
     /** Thrown for bytes that are not a readable feed (a captive portal page, a cut-off download). */
     class BadFeed(message: String) : Exception(message)
@@ -158,7 +200,12 @@ object GtfsRealtime {
         fun text() = String(b, p, end - p, Charsets.UTF_8)
     }
 
-    fun parse(data: ByteArray): Feed {
+    /**
+     * Reads a feed of trains. With a [rewrite] each trip is handed to it as the feed sent it
+     * and what it returns is kept; without one a trip is read as the MTA sends it, and the
+     * direction and the canceled and skipped marks are passed over.
+     */
+    fun parse(data: ByteArray, rewrite: TripRewrite? = null): Feed {
         var timestamp = 0L
         val trips = ArrayList<Trip>()
         val positions = HashMap<String, Position>()
@@ -167,7 +214,7 @@ object GtfsRealtime {
             r.fields { field, wire ->
                 when {
                     field == 1 && wire == 2 -> timestamp = header(r.sub())
-                    field == 2 && wire == 2 -> entity(r.sub(), trips, positions)
+                    field == 2 && wire == 2 -> entity(r.sub(), trips, positions, rewrite)
                     else -> r.skip(wire)
                 }
             }
@@ -186,21 +233,23 @@ object GtfsRealtime {
         return timestamp
     }
 
-    private fun entity(r: Reader, trips: MutableList<Trip>, positions: MutableMap<String, Position>) {
+    private fun entity(r: Reader, trips: MutableList<Trip>, positions: MutableMap<String, Position>, rewrite: TripRewrite?) {
         r.fields { field, wire ->
             when {
-                field == 3 && wire == 2 -> tripUpdate(r.sub())?.let { trips.add(it) }
+                field == 3 && wire == 2 -> tripUpdate(r.sub(), rewrite)?.let { trips.add(it) }
                 field == 4 && wire == 2 -> vehicle(r.sub(), positions)
                 else -> r.skip(wire)
             }
         }
     }
 
-    private fun tripUpdate(r: Reader): Trip? {
+    private fun tripUpdate(r: Reader, rewrite: TripRewrite?): Trip? {
         var id = ""
         var route = ""
         var assigned = true
-        val stops = ArrayList<StopTime>()
+        var direction: Int? = null
+        var canceled = false
+        val stops = ArrayList<RawStop>()
         r.fields { field, wire ->
             when {
                 field == 1 && wire == 2 -> {
@@ -208,17 +257,20 @@ object GtfsRealtime {
                     trip.fields { f, w ->
                         when {
                             f == 1 && w == 2 -> id = trip.string()
+                            f == 4 && w == 0 && rewrite != null -> canceled = trip.varint() == CANCELED
                             f == 5 && w == 2 -> route = trip.string()
+                            f == 6 && w == 0 && rewrite != null -> direction = trip.varint().toInt()
                             f == 1001 && w == 2 -> assigned = isAssigned(trip.sub())
                             else -> trip.skip(w)
                         }
                     }
                 }
-                field == 2 && wire == 2 -> stopTime(r.sub())?.let { stops.add(it) }
+                field == 2 && wire == 2 -> stopTime(r.sub(), rewrite != null)?.let { stops.add(it) }
                 else -> r.skip(wire)
             }
         }
-        return if (route.isEmpty() || stops.isEmpty()) null else Trip(route, stops, assigned, id)
+        if (rewrite != null) return rewrite.rewrite(RawTrip(id, route, direction, canceled, assigned, stops))
+        return if (route.isEmpty() || stops.isEmpty()) null else Trip(route, stops.map { StopTime(it.stopId, it.time, it.departsOnly) }, assigned, id)
     }
 
     /** A position that names no trip or no stop says nothing the tool can use, and is passed over. */
@@ -251,20 +303,23 @@ object GtfsRealtime {
         return assigned
     }
 
-    private fun stopTime(r: Reader): StopTime? {
+    /** [marks] says whether to read the stop's skipped mark too, which only a rewritten feed has any use for. */
+    private fun stopTime(r: Reader, marks: Boolean): RawStop? {
         var stopId = ""
         var arrival = 0L
         var departure = 0L
+        var skipped = false
         r.fields { field, wire ->
             when {
                 field == 4 && wire == 2 -> stopId = r.string()
                 field == 2 && wire == 2 -> arrival = eventTime(r.sub())
                 field == 3 && wire == 2 -> departure = eventTime(r.sub())
+                field == 5 && wire == 0 && marks -> skipped = r.varint() == SKIPPED
                 else -> r.skip(wire)
             }
         }
         val time = if (arrival > 0L) arrival else departure
-        return if (stopId.isEmpty() || time <= 0L) null else StopTime(stopId, time, departsOnly = arrival <= 0L)
+        return if (stopId.isEmpty() || time <= 0L) null else RawStop(stopId, time, departsOnly = arrival <= 0L, skipped = skipped)
     }
 
     private fun eventTime(r: Reader): Long {
@@ -284,8 +339,11 @@ object GtfsRealtime {
      * periods, which are plain numbers. Only an alert with a period in reach gets the second
      * pass, where its text is decoded. An alert with no periods at all is kept: GTFS says it
      * applies for as long as it is in the feed.
+     *
+     * With [standard] the alert's effect is read too, for a feed that says what an alert
+     * means the GTFS-realtime way and not in the MTA's own words.
      */
-    fun alerts(data: ByteArray, from: Long, until: Long): AlertFeed {
+    fun alerts(data: ByteArray, from: Long, until: Long, standard: Boolean = false): AlertFeed {
         var timestamp = 0L
         val alerts = ArrayList<Alert>()
         try {
@@ -293,7 +351,7 @@ object GtfsRealtime {
             r.fields { field, wire ->
                 when {
                     field == 1 && wire == 2 -> timestamp = header(r.sub())
-                    field == 2 && wire == 2 -> alertEntity(r.sub(), from, until)?.let { alerts.add(it) }
+                    field == 2 && wire == 2 -> alertEntity(r.sub(), from, until, standard)?.let { alerts.add(it) }
                     else -> r.skip(wire)
                 }
             }
@@ -305,7 +363,7 @@ object GtfsRealtime {
         return AlertFeed(timestamp, alerts)
     }
 
-    private fun alertEntity(r: Reader, from: Long, until: Long): Alert? {
+    private fun alertEntity(r: Reader, from: Long, until: Long, standard: Boolean): Alert? {
         var id: Reader? = null
         var body: Reader? = null
         r.fields { field, wire ->
@@ -321,15 +379,17 @@ object GtfsRealtime {
         val selectors = ArrayList<Selector>()
         var header = ""
         var type = ""
+        var effect = 0
         alert.fields { field, wire ->
             when {
                 field == 5 && wire == 2 -> selectors.add(selector(alert.sub()))
+                field == 7 && wire == 0 && standard -> effect = alert.varint().toInt()
                 field == 10 && wire == 2 -> header = english(alert.sub())
                 field == 1001 && wire == 2 -> type = alertType(alert.sub())
                 else -> alert.skip(wire)
             }
         }
-        return Alert(id?.text() ?: "", periods, selectors, header, type)
+        return Alert(id?.text() ?: "", periods, selectors, header, type, effect)
     }
 
     /** Null for an alert that has periods, none of which reaches into [from]..[until]. */

@@ -9,6 +9,10 @@ package com.gios.brightnycsubwaylite.data
  *
  * [stops] are the stops the alert names. [lines] are the lines it covers from end to end,
  * as feed ids: a delay names lines and no stops, so it is about everyone on them.
+ *
+ * Alerts are listed worst first, and among equals the one that began most recently. With
+ * [newestFirst] false the feed's own order stands among equals: for a feed that has
+ * already put them in the order it means.
  */
 class ServiceAlert(
     val id: String,
@@ -18,6 +22,7 @@ class ServiceAlert(
     val lines: Set<String>,
     val stops: Set<String>,
     val periods: List<GtfsRealtime.Period>,
+    val newestFirst: Boolean = true,
 ) {
     /** The first line, which is all a station on the home screen has room for. */
     val headline: String get() = text.substringBefore('\n')
@@ -60,7 +65,7 @@ class Alerts(val checkedAt: Long, val all: List<ServiceAlert>) {
             .filter { it.inEffect(now) && it.appliesTo(station) }
             // The MTA files the same words again for each weekend of the same work.
             .distinctBy { it.text }
-            .sortedWith(compareByDescending<ServiceAlert> { it.priority }.thenByDescending { it.since(now) })
+            .sortedWith(compareByDescending<ServiceAlert> { it.priority }.thenByDescending { if (it.newestFirst) it.since(now) else 0L })
     }
 
     /** Old enough that the station page says when these were fetched. */
@@ -83,25 +88,51 @@ class Alerts(val checkedAt: Long, val all: List<ServiceAlert>) {
         private val LINE_TOKEN = Regex("""\[([A-Za-z0-9]{1,3}(?:/[A-Za-z0-9]{1,3})*)\]""")
         private val SPACES = Regex("""[ \t\u00A0]+""")
 
-        fun from(feed: GtfsRealtime.AlertFeed, checkedAt: Long): Alerts =
-            Alerts(checkedAt, feed.alerts.mapNotNull { serviceAlert(it) })
+        /** The alerts of [feed] as [reading] has them: the MTA's way unless a city says another. */
+        fun from(feed: GtfsRealtime.AlertFeed, checkedAt: Long, reading: AlertReading = AlertReading { fromMta(it) }): Alerts =
+            Alerts(checkedAt, feed.alerts.mapNotNull { reading.read(it) })
 
-        private fun serviceAlert(alert: GtfsRealtime.Alert): ServiceAlert? {
+        /** One alert as the MTA writes it: its own type words, its own ranking, its own tokens in the headline. */
+        internal fun fromMta(alert: GtfsRealtime.Alert): ServiceAlert? {
             val text = plain(alert.header)
             if (text.isEmpty()) return null
-            // A gap in a line matters to everyone riding toward it, not only at the stops
-            // inside the gap, so a suspension counts for the whole of every line it names.
-            val suspended = alert.type.contains("Suspended", ignoreCase = true)
+            return build(
+                alert = alert,
+                text = text,
+                suspended = alert.type.contains("Suspended", ignoreCase = true),
+                notice = alert.type.equals("Station Notice", ignoreCase = true),
+                priority = alert.selectors.maxOfOrNull { it.sort } ?: 0,
+                lineOf = Routes::alertId,
+            )
+        }
+
+        /**
+         * An alert's lines and stops out of its selectors, however its city says what the
+         * alert means. A gap in a line matters to everyone riding toward it, not only at the
+         * stops inside the gap, so a [suspended] alert counts for the whole of every line it
+         * names. [lineOf] turns a selector's route into the id stations are matched on.
+         */
+        internal fun build(
+            alert: GtfsRealtime.Alert,
+            text: String,
+            suspended: Boolean,
+            notice: Boolean,
+            priority: Int,
+            lineOf: (String) -> String,
+            newestFirst: Boolean = true,
+        ): ServiceAlert? {
+            if (text.isEmpty()) return null
             return ServiceAlert(
                 id = alert.id,
                 text = text,
-                notice = alert.type.equals("Station Notice", ignoreCase = true),
-                priority = alert.selectors.maxOfOrNull { it.sort } ?: 0,
+                notice = notice,
+                priority = priority,
                 lines = alert.selectors
                     .filter { it.route.isNotEmpty() && (suspended || it.stop.isEmpty()) }
-                    .mapTo(HashSet()) { Routes.alertId(it.route) },
+                    .mapTo(HashSet()) { lineOf(it.route) },
                 stops = alert.selectors.filter { it.stop.isNotEmpty() }.mapTo(HashSet()) { it.stop },
                 periods = alert.periods,
+                newestFirst = newestFirst,
             )
         }
 
@@ -120,7 +151,11 @@ class Alerts(val checkedAt: Long, val all: List<ServiceAlert>) {
                 }
                 .replace("[", "")
                 .replace("]", "")
-                .lineSequence()
+                .let(::tidy)
+
+        /** [text] with each line's spaces gathered up and its empty lines gone. */
+        fun tidy(text: String): String =
+            text.lineSequence()
                 .map { it.replace(SPACES, " ").trim() }
                 .filter { it.isNotEmpty() }
                 .joinToString("\n")
