@@ -1,6 +1,6 @@
 [tool]
 id = "com.gios.brightnycsubwaylite"
-label = "NYC Subway"
+label = "Transit"
 versionCode = 6
 versionName = "2.1.0"
 permissions = ["android.permission.INTERNET", "android.permission.ACCESS_FINE_LOCATION", "android.permission.ACCESS_COARSE_LOCATION"]
