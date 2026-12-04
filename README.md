@@ -29,7 +29,7 @@ One row of buttons along the bottom of every screen: nearby, search, refresh.
 <p>
 <img src="docs/screenshots/v2-01-home.png" width="19%" alt="Home with two saved stations">
 <img src="docs/screenshots/v2-02-station.png" width="19%" alt="A station page, with the direct train from the station searched from">
-<img src="docs/screenshots/v2-05-ride.png" width="19%" alt="Following a train: 6 stops to 14 St-Union Sq">
+<img src="docs/screenshots/v2-05-ride.png" width="19%" alt="Following a train: 8 stops to 14 St-Union Sq">
 <img src="docs/screenshots/v2-03-search.png" width="19%" alt="Search results for union">
 <img src="docs/screenshots/v2-04-nearby.png" width="19%" alt="Nearby stations">
 </p>
