@@ -79,6 +79,18 @@ def trip_route(entity):
     return ""
 
 
+def canceled(entity):
+    """True for a trip update whose trip is marked CANCELED (schedule_relationship 3)."""
+    for f, w, v, _, _ in fields(entity):
+        if f == 3 and w == 2:
+            for f2, w2, v2, _, _ in fields(v):
+                if f2 == 1 and w2 == 2:
+                    for f3, w3, v3, _, _ in fields(v2):
+                        if f3 == 4 and w3 == 0 and v3 == 3:
+                            return True
+    return False
+
+
 def alert_names(entity):
     """Every route id and stop id an alert names."""
     names = set()
@@ -121,7 +133,10 @@ def main():
     header, entities = split(open(trips_path, "rb").read())
     rail = [raw for raw, body in entities if trip_route(body) in routes]
     rest = [raw for raw, body in entities if trip_route(body) not in routes]
-    kept = rail + spread(rest, OTHER_TRIPS)
+    # A canceled trip that is not rail is kept first: the tests show that it is left out.
+    called_off = [raw for raw, body in entities if trip_route(body) not in routes and canceled(body)]
+    others = called_off + spread([r for r in rest if r not in called_off], OTHER_TRIPS - len(called_off))
+    kept = rail + others
     size = write(os.path.join(out, "tripupdates.pb"), header, kept)
     print("trip updates: kept %d rail and %d others of %d entities, %d bytes" % (len(rail), len(kept) - len(rail), len(entities), size))
 

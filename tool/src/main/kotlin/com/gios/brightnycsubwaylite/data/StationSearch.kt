@@ -39,7 +39,7 @@ class StationSearch(stations: List<Station>, lineWords: Map<String, List<String>
             station = st,
             nameWords = nameWords,
             otherWords = (st.aka.flatMap { words(it) } + words(st.boroLabel)).toSet(),
-            routes = st.routes.flatMap { listOf(it.lowercase()) + lineWords[it].orEmpty() }.toSet(),
+            routes = st.routes.flatMap { listOf(it.lowercase()) + lineWords[it].orEmpty().flatMap { w -> words(w) } }.toSet(),
             plainName = nameWords.joinToString(" "),
             otherNames = st.aka.map { words(it).joinToString(" ") },
             avenues = st.avenues.flatMap { words(it) }.filterTo(HashSet()) { it != AV },

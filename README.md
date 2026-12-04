@@ -13,7 +13,10 @@ It reads each agency's public GTFS-realtime feeds straight from the phone. There
 | City | System | What it covers |
 | --- | --- | --- |
 | New York | Subway | Every subway line and the Staten Island Railway, with the MTA's service alerts. |
+| New York | LIRR | Every Long Island Rail Road branch, with the MTA's service alerts. |
+| New York | Metro-North | The Hudson, Harlem and New Haven Lines and their branches, with the MTA's service alerts. |
 | Boston | The T | The Red, Orange, Blue and Green Lines and the Mattapan trolley, with the MBTA's service alerts. |
+| Minneapolis | Light rail | The Blue and Green Lines, with Metro Transit's service alerts. |
 
 Each city keeps its own saved stations, favorite lines and ride in progress. Changing city deletes nothing.
 

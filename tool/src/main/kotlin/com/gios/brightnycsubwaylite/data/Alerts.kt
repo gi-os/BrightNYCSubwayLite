@@ -93,7 +93,7 @@ class Alerts(val checkedAt: Long, val all: List<ServiceAlert>) {
             Alerts(checkedAt, feed.alerts.mapNotNull { reading.read(it) })
 
         /** One alert as the MTA writes it: its own type words, its own ranking, its own tokens in the headline. */
-        internal fun fromMta(alert: GtfsRealtime.Alert): ServiceAlert? {
+        internal fun fromMta(alert: GtfsRealtime.Alert, lineOf: (String) -> String = Routes::alertId): ServiceAlert? {
             val text = plain(alert.header)
             if (text.isEmpty()) return null
             return build(
@@ -102,7 +102,7 @@ class Alerts(val checkedAt: Long, val all: List<ServiceAlert>) {
                 suspended = alert.type.contains("Suspended", ignoreCase = true),
                 notice = alert.type.equals("Station Notice", ignoreCase = true),
                 priority = alert.selectors.maxOfOrNull { it.sort } ?: 0,
-                lineOf = Routes::alertId,
+                lineOf = lineOf,
             )
         }
 

@@ -119,6 +119,10 @@ CITIES = {
         "terminal_short": {"San Francisco International Airport": "SFO"},
         # several terminals on a side: "" so the app names each train by its destination
         "multi": "blank",
+        # BART legacy departures API (etd.aspx): the station abbreviation is the GTFS parent
+        # stop_id; "color" names the line. stops_etd maps abbreviation -> platform id, or
+        # abbreviation -> {label: platform id} where a station has several platform records.
+        "etd_colors": {"YELLOW": "Y", "ORANGE": "O", "GREEN": "G", "RED": "R", "BLUE": "B"},
     },
     # ---- MTA commuter railroads. One platform per station (tracks are not known ahead of
     # time). direction_id 1 runs toward New York City in both feeds, 0 away from it.
@@ -615,6 +619,15 @@ def build(city):
         "stops": dict(sorted(stop_map.items())),
         "routes": dict(sorted((r, R[r][0]) for r in R)),
     }
+    if cfg.get("etd_colors"):
+        etd = {}
+        for st in stations:
+            if len(st["platforms"]) == 1:
+                etd[st["id"]] = st["platforms"][0]["stop"]
+            else:
+                etd[st["id"]] = {l: pl["stop"] for pl in st["platforms"] for l in pl["routes"]}
+        out["stops_etd"] = dict(sorted(etd.items()))
+        out["colors_etd"] = dict(sorted(cfg["etd_colors"].items()))
     out["_extras"] = sorted(extras)
     # sides on which no scheduled train can be boarded (every trip of that direction that
     # calls here ends here)
@@ -675,13 +688,12 @@ def main():
         sys.exit("usage: build_city.py <%s>" % "|".join(CITIES))
     city = sys.argv[1]
     out = build(city)
-    # Said below, not shipped: the app has no use for the list.
-    extras = out.pop("_extras", [])
     path = os.path.join(HERE, "..", "src", "main", "assets", "stations-%s.json" % city)
+    extras = out.pop("_extras", [])
+    dead = out.pop("_dead", [])
     with open(path, "w", encoding="utf-8") as f:
         json.dump(out, f, ensure_ascii=False, separators=(",", ":"))
         f.write("\n")
-    dead = out.get("_dead", [])
     if dead:
         print("sides with no boardable scheduled train (every trip that calls there ends there): %s" % ", ".join(dead))
     plats = sum(len(s["platforms"]) for s in out["stations"])

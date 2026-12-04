@@ -107,7 +107,7 @@ fun interface AlertReading {
 /** Every city, and the one the tool is working for now. */
 object Cities {
     /** The cities in the order the picker lists them. */
-    val all: List<City> = listOf(NewYork, Boston)
+    val all: List<City> = listOf(NewYork, LongIsland, MetroNorth, Boston, Minneapolis)
 
     /** New York, until the tool is told otherwise. Everything that does not ask is New York's. */
     @Volatile
@@ -186,11 +186,34 @@ object NewYork : City() {
 }
 
 /**
+ * A city whose trains are all in one feed, fetched under one name. The feed can hold more
+ * than the city's rail (buses, other railroads), and what is kept is up to the rewrite,
+ * which looks things up in the station file: so the file is read before any feed.
+ */
+abstract class OneFeedCity : City() {
+    /** The one name the feed is fetched by. */
+    abstract val slug: String
+
+    /** Where the feed is. */
+    abstract val feedUrl: String
+
+    override val slugs: List<String> get() = listOf(slug)
+
+    override fun url(slug: String) = feedUrl
+
+    override fun slugsFor(station: Station): List<String> = slugs
+
+    override fun slugsForRoute(route: String, stop: String): List<String> = if (route.isEmpty()) emptyList() else slugs
+
+    override val needsCatalog get() = true
+}
+
+/**
  * The MBTA's Red, Orange, Blue and Green Lines and the Mattapan trolley. The whole system
  * is one feed with buses, commuter rail and ferries in it, and the rewrite keeps only what
  * the station file lists.
  */
-object Boston : City() {
+object Boston : OneFeedCity() {
     override val id = "boston"
     override val place = "Boston"
     override val system = "The T"
@@ -198,19 +221,12 @@ object Boston : City() {
     override val agency = "The MBTA"
     override val asset = "stations-boston.json"
 
-    override val slugs = listOf("boston")
-
-    override fun url(slug: String) = "https://cdn.mbta.com/realtime/TripUpdates.pb"
+    override val slug = "boston"
+    override val feedUrl = "https://cdn.mbta.com/realtime/TripUpdates.pb"
 
     override val alertsUrl get() = "https://cdn.mbta.com/realtime/Alerts.pb"
 
     override val standardAlerts get() = true
-
-    override fun slugsFor(station: Station): List<String> = slugs
-
-    override fun slugsForRoute(route: String, stop: String): List<String> = if (route.isEmpty()) emptyList() else slugs
-
-    override val needsCatalog get() = true
 
     override fun tripRewrite(catalog: Catalog): GtfsRealtime.TripRewrite = LookupRewrite(catalog.feedRoutes, catalog.feedStops)
 
@@ -229,6 +245,117 @@ object Boston : City() {
     )
 }
 
+/** The MTA gateway, which serves the commuter railroads' feeds without a key. */
+private const val MTA_GATEWAY = "https://api-endpoint.mta.info/Dataservice/mtagtfsfeeds/"
+
+/**
+ * The Long Island Rail Road. Its feed names a route and a direction on every trip, with
+ * the schedule's own stop ids, and lists every stop to the terminal. Direction 1 is toward
+ * New York. Its alerts are the MTA's own kind, with the ids of the schedule.
+ */
+object LongIsland : OneFeedCity() {
+    override val id = "lirr"
+    override val place = "New York"
+    override val system = "LIRR"
+    override val title = "LIRR"
+    override val agency = "The LIRR"
+    override val asset = "stations-lirr.json"
+
+    override val slug = "lirr"
+    override val feedUrl = MTA_GATEWAY + "lirr%2Fgtfs-lirr"
+
+    override val alertsUrl get() = MTA_GATEWAY + "camsys%2Flirr-alerts"
+
+    override fun tripRewrite(catalog: Catalog): GtfsRealtime.TripRewrite = LookupRewrite(catalog.feedRoutes, catalog.feedStops)
+
+    override fun alertReading(catalog: Catalog): AlertReading = MappedMtaAlerts(catalog.feedRoutes, catalog.feedStops)
+
+    /** The branches by the names riders say. */
+    override val lineWords = mapOf(
+        "BA" to listOf("babylon"),
+        "HE" to listOf("hempstead"),
+        "OB" to listOf("oyster bay"),
+        "RK" to listOf("ronkonkoma"),
+        "MK" to listOf("montauk"),
+        "LB" to listOf("long beach"),
+        "FR" to listOf("far rockaway"),
+        "WH" to listOf("west hempstead"),
+        "PW" to listOf("port washington"),
+        "PJ" to listOf("port jefferson"),
+        "BP" to listOf("belmont park"),
+        "CT" to listOf("city terminal"),
+        "GP" to listOf("greenport"),
+    )
+}
+
+/**
+ * Metro-North. Its feed names a route and no direction, and its trip ids are not the
+ * schedule's, so which way a train is going is worked out from the train itself: see
+ * [TowardTheHub]. Its alerts are the MTA's own kind.
+ */
+object MetroNorth : OneFeedCity() {
+    override val id = "mnr"
+    override val place = "New York"
+    override val system = "Metro-North"
+    override val title = "Metro-North"
+    override val agency = "Metro-North"
+    override val asset = "stations-mnr.json"
+
+    override val slug = "mnr"
+    override val feedUrl = MTA_GATEWAY + "mnr%2Fgtfs-mnr"
+
+    override val alertsUrl get() = MTA_GATEWAY + "camsys%2Fmnr-alerts"
+
+    /** The schedule's stop 1, which is Grand Central, where every line comes in. */
+    private const val HUB_STOP = "1"
+
+    override fun tripRewrite(catalog: Catalog): GtfsRealtime.TripRewrite =
+        TowardTheHub(catalog.feedRoutes, catalog.feedStops, catalog, HUB_STOP)
+
+    override fun alertReading(catalog: Catalog): AlertReading = MappedMtaAlerts(catalog.feedRoutes, catalog.feedStops)
+
+    override val lineWords = mapOf(
+        "HU" to listOf("hudson"),
+        "HA" to listOf("harlem"),
+        "NH" to listOf("new haven"),
+        "NC" to listOf("new canaan"),
+        "DB" to listOf("danbury"),
+        "WB" to listOf("waterbury"),
+    )
+}
+
+/**
+ * Metro Transit's Blue and Green Line light rail. The feed is the whole system, buses and
+ * all, and sends a time to leave every stop and none to arrive. The rewrite keeps the rail
+ * and says so: a stop with no arrival is not a train that has not left. Alerts are the
+ * standard kind.
+ */
+object Minneapolis : OneFeedCity() {
+    override val id = "msp"
+    override val place = "Minneapolis"
+    override val system = "Light rail"
+    override val title = "Minneapolis Metro"
+    override val agency = "Metro Transit"
+    override val asset = "stations-msp.json"
+
+    override val slug = "msp"
+    override val feedUrl = "https://svc.metrotransit.org/mtgtfs/tripupdates.pb"
+
+    override val alertsUrl get() = "https://svc.metrotransit.org/mtgtfs/alerts.pb"
+
+    override val standardAlerts get() = true
+
+    override fun tripRewrite(catalog: Catalog): GtfsRealtime.TripRewrite =
+        LookupRewrite(catalog.feedRoutes, catalog.feedStops, neverArrives = true)
+
+    override fun alertReading(catalog: Catalog): AlertReading = StandardAlerts(catalog.feedRoutes, catalog.feedStops)
+
+    override val lineWords = mapOf(
+        "B" to listOf("blue"),
+        "G" to listOf("green"),
+    )
+}
+
 /**
  * Rewrites a feed that names a route and a direction on every trip, with the two tables of
  * the station file. [routes] turns the feed's route id into the label the station file
@@ -239,8 +366,16 @@ object Boston : City() {
  * Dropped are a trip with no direction, a canceled trip, a stop the train will skip, a
  * stop that is no platform of the station file, and a trip left with no stops. Every trip
  * left counts as a real train: these feeds have no word for a trip with no train.
+ *
+ * A stop the engine is given with no arrival time reads as the stop a train's run begins
+ * at, where it has not yet moved. A feed that sends no arrival times at all ([neverArrives])
+ * would have that said of every train, so there each stop is given as an ordinary one.
  */
-class LookupRewrite(private val routes: Map<String, String>, private val stops: Map<String, String>) : GtfsRealtime.TripRewrite {
+class LookupRewrite(
+    private val routes: Map<String, String>,
+    private val stops: Map<String, String>,
+    private val neverArrives: Boolean = false,
+) : GtfsRealtime.TripRewrite {
     override fun rewrite(trip: GtfsRealtime.RawTrip): GtfsRealtime.Trip? {
         val label = routes[trip.route] ?: return null
         val side = when (trip.direction) {
@@ -252,9 +387,48 @@ class LookupRewrite(private val routes: Map<String, String>, private val stops: 
         val kept = trip.stops.mapNotNull { stop ->
             if (stop.skipped) return@mapNotNull null
             val platform = stops[stop.stopId] ?: return@mapNotNull null
-            GtfsRealtime.StopTime(platform + side, stop.time, stop.departsOnly)
+            GtfsRealtime.StopTime(platform + side, stop.time, stop.departsOnly && !neverArrives)
         }
         return if (kept.isEmpty()) null else GtfsRealtime.Trip(label, kept, assigned = true, id = trip.id)
+    }
+}
+
+/**
+ * Rewrites a feed that names a route and no direction, for a railroad whose every line runs
+ * to one terminal, the hub ([hubStop], a stop id of the feed). A train goes toward the hub
+ * (N) when its last stop listed is nearer the hub than its first, by the stations'
+ * coordinates, and away from it (S) otherwise. A trip with fewer than two stops in the
+ * station file is at its last stop already, and is dropped with the rest of what the
+ * station file cannot use: see [LookupRewrite].
+ */
+class TowardTheHub(
+    private val routes: Map<String, String>,
+    private val stops: Map<String, String>,
+    private val catalog: Catalog,
+    hubStop: String,
+) : GtfsRealtime.TripRewrite {
+    private val hub: Station? = stops[hubStop]?.let { catalog.stop(it)?.first }
+
+    private fun metersToHub(platform: String): Double {
+        val at = catalog.stop(platform)?.first
+        val to = hub
+        return if (at == null || to == null) Double.MAX_VALUE else at.metersTo(to.lat, to.lon)
+    }
+
+    override fun rewrite(trip: GtfsRealtime.RawTrip): GtfsRealtime.Trip? {
+        val label = routes[trip.route] ?: return null
+        if (trip.canceled) return null
+        val kept = trip.stops.mapNotNull { stop ->
+            if (stop.skipped) null else stops[stop.stopId]?.let { it to stop }
+        }
+        if (kept.size < 2) return null
+        val side = if (metersToHub(kept.last().first) < metersToHub(kept.first().first)) 'N' else 'S'
+        return GtfsRealtime.Trip(
+            label,
+            kept.map { (platform, stop) -> GtfsRealtime.StopTime(platform + side, stop.time, stop.departsOnly) },
+            assigned = true,
+            id = trip.id,
+        )
     }
 }
 
@@ -273,16 +447,7 @@ class LookupRewrite(private val routes: Map<String, String>, private val stops: 
  */
 class StandardAlerts(private val routes: Map<String, String>, private val stops: Map<String, String>) : AlertReading {
     override fun read(alert: GtfsRealtime.Alert): ServiceAlert? {
-        val selectors = alert.selectors.mapNotNull { selector ->
-            val label = routes[selector.route]
-            val platform = stops[selector.stop]
-            when {
-                // A stop that is not a rail platform is not this city's, whatever line it names.
-                selector.stop.isNotEmpty() && platform == null -> null
-                selector.stop.isEmpty() && label == null -> null
-                else -> GtfsRealtime.Selector(label.orEmpty(), platform.orEmpty(), sort = 0)
-            }
-        }
+        val selectors = ownSelectors(alert, routes, stops)
         if (selectors.isEmpty()) return null
         val effect = alert.effect
         return Alerts.build(
@@ -307,5 +472,39 @@ class StandardAlerts(private val routes: Map<String, String>, private val stops:
 
         /** REDUCED_SERVICE, SIGNIFICANT_DELAYS, DETOUR, MODIFIED_SERVICE and STOP_MOVED. */
         val ALERTS = setOf(2, 3, 4, 6, 9)
+    }
+}
+
+/**
+ * What an alert names, in the ids this city's stations are matched on: a route through
+ * [routes], a stop through [stops]. What names neither a rail route nor a rail stop is left
+ * out, and so is a stop that is no platform of the station file, whatever line it names:
+ * it would make an alert about one station an alert about a whole line.
+ */
+internal fun ownSelectors(
+    alert: GtfsRealtime.Alert,
+    routes: Map<String, String>,
+    stops: Map<String, String>,
+): List<GtfsRealtime.Selector> = alert.selectors.mapNotNull { selector ->
+    val label = routes[selector.route]
+    val platform = stops[selector.stop]
+    when {
+        selector.stop.isNotEmpty() && platform == null -> null
+        selector.stop.isEmpty() && label == null -> null
+        else -> GtfsRealtime.Selector(label.orEmpty(), platform.orEmpty(), selector.sort)
+    }
+}
+
+/**
+ * Alerts in the MTA's own format, as New York's are, for another railroad of the MTA whose
+ * routes and stops are in the schedule's ids. They are read as New York's are ([Alerts.fromMta]),
+ * once their routes and stops are put through [routes] and [stops]. An alert about nothing
+ * of this city's is dropped.
+ */
+class MappedMtaAlerts(private val routes: Map<String, String>, private val stops: Map<String, String>) : AlertReading {
+    override fun read(alert: GtfsRealtime.Alert): ServiceAlert? {
+        val selectors = ownSelectors(alert, routes, stops)
+        if (selectors.isEmpty()) return null
+        return Alerts.fromMta(alert.copy(selectors = selectors), lineOf = { it })
     }
 }
