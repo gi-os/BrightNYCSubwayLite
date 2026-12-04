@@ -131,9 +131,9 @@ data class Board(
 
         data object Loading : Message("Loading…")
 
-        data object Unavailable : Message("Times unavailable. Check your connection.")
+        data object Unavailable : Message("Could not load times. Check your connection.")
 
-        data object NoTrains : Message("No trains due right now.")
+        data object NoTrains : Message("No trains right now.")
     }
 
     /**

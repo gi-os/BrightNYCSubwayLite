@@ -12,10 +12,10 @@ import com.thelightphone.sdk.SimpleLightScreen
 
 /** The words for asking before something is taken away. */
 internal object ConfirmWords {
-    const val REMOVE = "REMOVE"
-    const val KEEP = "KEEP"
+    const val REMOVE = "UNSAVE"
+    const val KEEP = "CANCEL"
 
-    fun unsave(station: String): String = "Remove $station from your saved stations?"
+    fun unsave(station: String): String = "Unsave $station?"
 }
 
 /**

@@ -91,7 +91,7 @@ object PlanWords {
             ).joinToString(BETWEEN) { it.replace(' ', '\u00A0') },
             warning = when {
                 !train.running -> RideWords.TIMETABLE
-                coming != null && held -> "${RideWords.whereabouts(coming, catalog)} Its times will slip."
+                coming != null && held -> "${RideWords.whereabouts(coming, catalog)} Times may change."
                 else -> null
             },
             sure = train.running && !held,
@@ -132,8 +132,8 @@ object PlanWords {
             detail = "Change at ${catalog.stopName(way.first.to).ifEmpty { way.at.name }.replace(' ', '\u00A0')} to the ${lines(way.lines).replace(' ', '\u00A0')}",
             more = listOf("${minutes(way.window)} min to change", RideWords.stops(way.stops)).joinToString(BETWEEN) { it.replace(' ', '\u00A0') },
             warning = when {
-                !second.running -> "The second train's times are the timetable's."
-                held -> "The second train is being held. Its times will slip."
+                !second.running -> "The second train's times are scheduled, not live."
+                held -> "The second train is being held. Times may change."
                 else -> null
             },
             sure = way.sure(now),
@@ -160,17 +160,17 @@ object PlanWords {
     }
 
     /** Under the first train on a station's page, when it is not the only one worth a look. */
-    fun others(count: Int): String = if (count == 1) "1 other train to choose from." else "$count other trains to choose from."
+    fun others(count: Int): String = if (count == 1) "1 more train." else "$count more trains."
 
     /** Above a list of later trains: the time the train before them was to leave, which is the feed's guess like any other. */
-    fun after(time: Long): String = "Trains that leave after about ${clockLabel(time)}."
+    fun after(time: Long): String = "Trains leaving after about ${clockLabel(time)}."
 
     /**
      * Said in place of a way there, or beside one, when lines that go there could not be
      * looked at. With no line to name, something could not be looked at all the same.
      */
     fun unchecked(lines: List<String>): String =
-        if (lines.isEmpty()) "Could not check just now." else "Could not check the ${lines.joinToString(" ")} just now."
+        if (lines.isEmpty()) "Could not check right now." else "Could not check the ${lines.joinToString(" ")} right now."
 
     fun none(plan: Plan, later: Boolean): String =
         "No ${if (later) "later " else ""}direct train from ${plan.from.name} to ${plan.to.name} right now."
@@ -188,5 +188,5 @@ object PlanWords {
      * On the search screen, when it was opened from a station's page: what opening a
      * station found will show. It is the one place a rider is told the tool can do this.
      */
-    fun searching(from: Station): String = "Open a station to see trains to it from ${from.name}."
+    fun searching(from: Station): String = "Pick a station to see trains from ${from.name}."
 }

@@ -48,11 +48,11 @@ class NextStepsTest {
         // Every board without its times: the times are unavailable, which is the page's whole story.
         assertEquals(Board.View.Unavailable.text, BoardTrouble.over(listOf(Board.View.Unavailable, Board.View.Unavailable, Board.View.Loading)))
         // Every board old or short of a line: none of the times are live.
-        assertEquals("Times are not live. Check your connection.", BoardTrouble.over(listOf(trains(stale = true), trains(missing = listOf("E")))))
-        assertEquals("Times are not live. Check your connection.", BoardTrouble.over(listOf(trains(stale = true), Board.View.Unavailable)))
+        assertEquals("Times may be out of date. Check your connection.", BoardTrouble.over(listOf(trains(stale = true), trains(missing = listOf("E")))))
+        assertEquals("Times may be out of date. Check your connection.", BoardTrouble.over(listOf(trains(stale = true), Board.View.Unavailable)))
         // Some: the rest are still shown, and the line says only some are not live.
-        assertEquals("Some times are not live. Check your connection.", BoardTrouble.over(listOf(trains(), Board.View.Unavailable)))
-        assertEquals("Some times are not live. Check your connection.", BoardTrouble.over(listOf(trains(), trains(stale = true))))
+        assertEquals("Some times may be out of date. Check your connection.", BoardTrouble.over(listOf(trains(), Board.View.Unavailable)))
+        assertEquals("Some times may be out of date. Check your connection.", BoardTrouble.over(listOf(trains(), trains(stale = true))))
         // The words are short and plain, with no colon in a sentence.
         listOf(Board.View.Unavailable.text, BoardTrouble.over(listOf(trains(), Board.View.Unavailable))!!).forEach { assertTrue(':' !in it, it) }
     }
@@ -83,8 +83,8 @@ class NextStepsTest {
 
     @Test
     fun takingAStationOffHomeIsAskedFirstInPlainWords() {
-        assertEquals("Remove Morgan Av from your saved stations?", ConfirmWords.unsave("Morgan Av"))
-        assertEquals("REMOVE", ConfirmWords.REMOVE)
-        assertEquals("KEEP", ConfirmWords.KEEP)
+        assertEquals("Unsave Morgan Av?", ConfirmWords.unsave("Morgan Av"))
+        assertEquals("UNSAVE", ConfirmWords.REMOVE)
+        assertEquals("CANCEL", ConfirmWords.KEEP)
     }
 }

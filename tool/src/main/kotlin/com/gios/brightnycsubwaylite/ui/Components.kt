@@ -784,9 +784,9 @@ object BoardTrouble {
         val wrong = shown.filter { it is Board.View.Unavailable || (it is Board.View.Trains && of(it) != null) }
         return when {
             wrong.isEmpty() -> null
-            wrong.size < shown.size -> "Some times are not live. $CHECK"
+            wrong.size < shown.size -> "Some times may be out of date. $CHECK"
             wrong.all { it is Board.View.Unavailable } -> Board.View.Unavailable.text
-            else -> "Times are not live. $CHECK"
+            else -> "Times may be out of date. $CHECK"
         }
     }
 }

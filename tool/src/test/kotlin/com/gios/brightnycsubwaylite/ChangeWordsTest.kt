@@ -115,7 +115,7 @@ class ChangeWordsTest {
         assertEquals(listOf("Now", "at 14 St-Union Sq", "Change here to the N, Q, R or W for Times Sq-42 St."), said(there, T0 + 800))
         val gone = there.then(feed(T0 + 860, trip(SIXTH_AV, T0 + 900)))
         assertEquals(
-            listOf(null, "This train has left 14 St-Union Sq.", "Its next stop is 6 Av.", "If you got off, change there to the N, Q, R or W."),
+            listOf(null, "This train has left 14 St-Union Sq.", "Next stop is 6 Av.", "If you got off, change there to the N, Q, R or W."),
             said(gone, T0 + 860),
         )
         assertTrue(RideWords.atTheChange(Ride(gone, MORGAN, UNION_SQ, onward).state(T0 + 860)))

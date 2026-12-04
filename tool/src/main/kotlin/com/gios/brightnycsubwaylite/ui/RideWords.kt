@@ -32,7 +32,7 @@ object RideWords {
     fun stops(count: Int): String = if (count == 1) "1 stop" else "$count stops"
 
     /** Said of a trip no train has yet, wherever its times are shown. */
-    const val TIMETABLE = "These are timetable times."
+    const val TIMETABLE = "Scheduled times, not live."
 
     /** "in about 6 min", or "now" for anything under half a minute. */
     private fun inAbout(time: Long, now: Long): String {
@@ -52,18 +52,18 @@ object RideWords {
      */
     fun top(sighting: Sighting, here: String, now: Long, catalog: Catalog): Top = when (sighting) {
         is Sighting.Scheduled -> Top(scheduled(sighting, now), "${notLeft(sighting.origin, here, now, catalog)} $TIMETABLE")
-        is Sighting.Starting -> Top(leaves(sighting, now), if (sighting.sure) "It has not left yet." else "", sighting.sure)
+        is Sighting.Starting -> Top(leaves(sighting, now), if (sighting.sure) "Hasn't left yet." else "", sighting.sure)
         is Sighting.Coming -> Top(
             head = when {
                 sighting.stopsAway > 0 -> "${stops(sighting.stopsAway)} away"
-                sighting.where.how == Train.How.REACHED -> "Reached $here about ${clockLabel(sighting.where.since)}"
-                sighting.where.how == Train.How.WAS_THERE -> "Last seen standing at $here"
+                sighting.where.how == Train.How.REACHED -> "Arrived at $here about ${clockLabel(sighting.where.since)}"
+                sighting.where.how == Train.How.WAS_THERE -> "Last seen at $here"
                 else -> "At $here now"
             },
             detail = when {
                 sighting.stopsAway > 0 -> listOfNotNull(
                     whereabouts(sighting, catalog),
-                    if (sighting.heldSince != null) "The times below will slip." else due(sighting, now),
+                    if (sighting.heldSince != null) "Times below may change." else due(sighting, now),
                 ).joinToString(" ")
                 // The lettered lines cannot say when a train pulls out. Nobody should run for one on this word.
                 sighting.where.how == Train.How.REACHED -> "It may have left."
@@ -81,19 +81,19 @@ object RideWords {
             detail = sighting.next?.let { "Next stop ${catalog.stopName(it.platform)}." }.orEmpty(),
             sure = sighting.sure,
         )
-        is Sighting.Skipping -> Top("Not stopping at $here", "Its stops have changed. ${nextStops(sighting.next, catalog)}".trim())
+        is Sighting.Skipping -> Top("Not stopping at $here", "Stops changed. ${nextStops(sighting.next, catalog)}".trim())
         is Sighting.Unknown, Sighting.Ended, is Sighting.Lost -> Top("", "")
     }
 
     private fun scheduled(sighting: Sighting.Scheduled, now: Long): String = when {
-        sighting.due <= 0 -> "On the timetable"
+        sighting.due <= 0 -> "Scheduled"
         lapsed(sighting.due, now) -> "Was scheduled for ${clockLabel(sighting.due)}"
         else -> "Scheduled for ${clockLabel(sighting.due)}"
     }
 
     /** When a train waiting where its run starts is to set out. [from] is that stop's name and a space, where it has to be said. */
     private fun leaves(starting: Sighting.Starting, now: Long, from: String = ""): String =
-        if (lapsed(starting.leaves, now)) "Was to leave ${from}at ${clockLabel(starting.leaves)}" else "Leaves ${from}${inAbout(starting.leaves, now)}"
+        if (lapsed(starting.leaves, now)) "Was due to leave ${from}at ${clockLabel(starting.leaves)}" else "Leaves ${from}${inAbout(starting.leaves, now)}"
 
     /**
      * Where a train on its way is, in one sentence, or null when the count has said it
@@ -116,12 +116,12 @@ object RideWords {
      */
     private fun at(where: Train.Where, stop: String, next: String): String = when (where.how) {
         Train.How.COMING -> "$next $stop."
-        Train.How.STARTING -> "It has not left $stop yet."
+        Train.How.STARTING -> "Hasn't left $stop yet."
         Train.How.THERE -> "At $stop now."
         Train.How.REACHED -> "Last seen at $stop."
-        Train.How.HELD -> "Standing at $stop since ${clockLabel(where.since)}."
-        Train.How.WAS_COMING -> "Its next stop was $stop."
-        Train.How.WAS_THERE -> "Last seen standing at $stop."
+        Train.How.HELD -> "Stopped at $stop since ${clockLabel(where.since)}."
+        Train.How.WAS_COMING -> "Next stop was $stop."
+        Train.How.WAS_THERE -> "Last seen at $stop."
     }
 
     /**
@@ -133,21 +133,21 @@ object RideWords {
         if (coming.due > 0 && coming.stopsAway > 0 && !coming.asLastSeen && !lapsed(coming.due, now)) "Here ${inAbout(coming.due, now)}." else null
 
     /** Said under a count, or a train's stops, that the MTA has altered since the train was first followed. */
-    fun changed(at: Long): String = "Its stops changed at ${clockLabel(at)}."
+    fun changed(at: Long): String = "Stops changed at ${clockLabel(at)}."
 
     /** The sentence that stands where a train's stops would be, when there are none to show. */
     fun instead(sighting: Sighting): String? = when (sighting) {
-        is Sighting.Unknown -> "No word on this train since ${clockLabel(sighting.since)}.\n\nCheck your connection."
-        Sighting.Ended -> "This train has finished its run."
+        is Sighting.Unknown -> "No update on this train since ${clockLabel(sighting.since)}.\n\nCheck your connection."
+        Sighting.Ended -> "This train has reached its last stop."
         is Sighting.Lost -> if (sighting.ranOut) FINISHED_UNSEEN else GONE
         else -> null
     }
 
     /** A train that went missing with stops and times still ahead of it. A new number is the usual reason at the end of a line. */
-    const val GONE = "The MTA has stopped reporting this train.\n\nIt may have been taken out of service, or it may now be shown as another train."
+    const val GONE = "The MTA is no longer tracking this train.\n\nIt may be out of service or listed as a different train."
 
     /** A train that is not there to be found, and by its times, or for all that is known of it, has had time to run. */
-    const val FINISHED_UNSEEN = "The MTA has stopped reporting this train.\n\nIt has most likely finished its run."
+    const val FINISHED_UNSEEN = "The MTA is no longer tracking this train.\n\nIt has probably reached its last stop."
 
     /**
      * What is known of a trip no train has yet, which is only that. Until its time to set
@@ -157,18 +157,18 @@ object RideWords {
     private fun notLeft(origin: Train.Stop, here: String, now: Long, catalog: Catalog): String {
         if (origin.time <= now) return NO_TRAIN_YET
         val from = catalog.stopName(origin.platform)
-        return if (from == here) "It has not left yet." else "It has not left $from yet."
+        return if (from == here) "Hasn't left yet." else "Hasn't left $from yet."
     }
 
     /** Said of a trip whose time to set out has gone by with no train named for it. */
-    const val NO_TRAIN_YET = "No train reported yet."
+    const val NO_TRAIN_YET = "No train yet."
 
     private fun nextStops(next: List<Train.Stop>, catalog: Catalog): String {
         val names = next.map { catalog.stopName(it.platform) }
         return when (names.size) {
             0 -> ""
-            1 -> "Its next stop is ${names[0]}."
-            else -> "Its next stops are ${names[0]}, then ${names[1]}."
+            1 -> "Next stop is ${names[0]}."
+            else -> "Next stops are ${names[0]}, then ${names[1]}."
         }
     }
 
@@ -208,7 +208,7 @@ object RideWords {
                 figure = said.figure,
                 headline = said.headline,
                 body = listOf(
-                    if (state.sure) "Change here to the $lines for ${whole(goal)}." else "By its last times, this is where you change to the $lines.",
+                    if (state.sure) "Change here to the $lines for ${whole(goal)}." else "Based on its last update, change here to the $lines.",
                 ),
                 note = said.note,
                 sure = said.sure,
@@ -255,14 +255,14 @@ object RideWords {
         val from = name(ride.from)
         // The stop before the rider's is a thing to listen for. The one they board at is not.
         val before = train.before(ride.to)?.takeIf { it.platform != ride.from }
-        val comesAfter = before?.let { "Yours comes after ${name(it.platform)}." }
+        val comesAfter = before?.let { "Your stop is after ${name(it.platform)}." }
         val since = clockLabel(train.asOf)
         // Said under anything that is not being counted, once it is no longer fresh.
-        val old = if (train.grade(now) == Train.Grade.LIVE) null else "No word since $since."
+        val old = if (train.grade(now) == Train.Grade.LIVE) null else "No update since $since."
         fun note(sure: Boolean, asLastSeen: Boolean) = when {
             sure -> if (train.changed > 0) changed(train.changed) else null
-            asLastSeen -> "No word since $since. This is where it was then."
-            else -> "No word since $since. Counted from its times then."
+            asLastSeen -> "No update since $since. Showing its last position."
+            else -> "No update since $since. Estimated from its last times."
         }
         fun asLastSeen(where: Train.Where) = where.how == Train.How.WAS_COMING || where.how == Train.How.WAS_THERE
         // A time is only given for a train that is running to its times, and never once it has gone by.
@@ -276,7 +276,7 @@ object RideWords {
                     // "Now" in the largest type would go on being said of one that left a minute ago.
                     is Sighting.Coming -> if (coming.stopsAway == 0 && coming.where.how == Train.How.REACHED) {
                         Statement(
-                            headline = "Reached $from about ${clockLabel(coming.where.since)}",
+                            headline = "Arrived at $from about ${clockLabel(coming.where.since)}",
                             body = listOf("It may have left.", ahead),
                             aside = listOfNotNull(comesAfter),
                         )
@@ -295,7 +295,7 @@ object RideWords {
                     )
                     is Sighting.Starting -> Statement(
                         headline = leaves(coming, now, "$from "),
-                        body = listOfNotNull(if (coming.sure) "It has not left yet." else null, ahead),
+                        body = listOfNotNull(if (coming.sure) "Hasn't left yet." else null, ahead),
                         aside = listOfNotNull(comesAfter),
                         note = old,
                     )
@@ -315,7 +315,7 @@ object RideWords {
                 figure = state.stops.toString(),
                 headline = "stops to $to",
                 body = listOfNotNull(dueAbout(state.arrives, state.where)),
-                // "Next is 3 Av. Yours comes after 3 Av." says one thing twice.
+                // "Next is 3 Av. Your stop is after 3 Av." says one thing twice.
                 aside = listOfNotNull(at(state.where, name(state.next.platform), "Next is"), comesAfter.takeUnless { state.next.id == before?.id }),
                 note = note(state.sure, asLastSeen(state.where)),
                 sure = state.sure,
@@ -331,16 +331,16 @@ object RideWords {
             is RideState.There -> Statement(
                 figure = "Now",
                 headline = "at $to",
-                body = listOf(if (state.sure) "This is your stop." else "By its last times, this is your stop."),
+                body = listOf(if (state.sure) "This is your stop." else "Based on its last update, this is your stop."),
                 note = note(state.sure, asLastSeen = false),
                 sure = state.sure,
             )
             is RideState.Past -> Statement(
                 headline = "This train has left $to.",
                 body = when {
-                    state.sure -> listOfNotNull(state.next?.let { "Its next stop is ${name(it.platform)}." })
-                    state.at > 0 -> listOf("It was due there about ${clockLabel(state.at)} and has finished its run.")
-                    else -> listOf("It has finished its run.")
+                    state.sure -> listOfNotNull(state.next?.let { "Next stop is ${name(it.platform)}." })
+                    state.at > 0 -> listOf("It was due there about ${clockLabel(state.at)} and has reached its last stop.")
+                    else -> listOf("It has reached its last stop.")
                 },
             )
             is RideState.Dropped -> Statement(
@@ -349,12 +349,12 @@ object RideWords {
                 note = old,
             )
             is RideState.Lost -> Statement(
-                headline = "The MTA has stopped reporting this train.",
+                headline = "The MTA is no longer tracking this train.",
                 body = listOfNotNull(
-                    "It was last reported at ${clockLabel(state.since)}.",
+                    "Last update at ${clockLabel(state.since)}.",
                     if (state.due > 0) "It was due at $to at ${clockLabel(state.due)}." else null,
                     // Nobody was looking when it went, and its times had all gone by.
-                    if (train.ranOut) "It has most likely finished its run." else null,
+                    if (train.ranOut) "It has probably reached its last stop." else null,
                 ),
                 aside = listOfNotNull(comesAfter.takeUnless { train.ranOut }),
             )
@@ -365,7 +365,7 @@ object RideWords {
                     train.before(ride.to)?.let { if (it.platform == ride.from) "It is the next stop." else "It is the stop after ${name(it.platform)}." },
                     if (state.due > 0) "At ${clockLabel(state.since)} the train was due there at ${clockLabel(state.due)}." else null,
                 ),
-                note = "No word since ${if (state.due > 0) "then" else clockLabel(state.since)}, which is too long ago to count from.",
+                note = "No update since ${if (state.due > 0) "then" else clockLabel(state.since)}. Too old to count stops.",
             )
         }
     }

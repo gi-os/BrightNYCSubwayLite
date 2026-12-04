@@ -174,7 +174,7 @@ class HomeScreen(sealedActivity: SealedLightActivity) :
             ),
             refreshing = refreshing,
             message = if (ready && boards.isEmpty()) {
-                "No saved stations yet.\n\nSearch to find your stations and save them for easy access."
+                "No saved stations yet.\n\nSearch for a station and save it."
             } else {
                 null
             },

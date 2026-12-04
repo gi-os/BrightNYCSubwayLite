@@ -27,6 +27,7 @@ import com.gios.brightnycsubwaylite.data.Direct
 import com.gios.brightnycsubwaylite.data.Plan
 import com.gios.brightnycsubwaylite.data.Planner
 import com.gios.brightnycsubwaylite.data.SavedStore
+import com.gios.brightnycsubwaylite.data.SavedStore.Hint
 import com.gios.brightnycsubwaylite.data.ServiceAlert
 import com.gios.brightnycsubwaylite.data.Station
 import com.gios.brightnycsubwaylite.hw.WheelBus
@@ -98,7 +99,13 @@ class StationViewModel(
     val openedATrain: StateFlow<Boolean> =
         saved.openedATrain.stateIn(viewModelScope, SharingStarted.Eagerly, true)
 
+    /** The how-to lines that have done their work. Taken as all of them until read, so none flashes up. */
+    val learned: StateFlow<Set<Hint>> =
+        saved.learned.stateIn(viewModelScope, SharingStarted.Eagerly, Hint.entries.toSet())
+
     init {
+        // Opened from a search that began on another station's page: the line saying so has done its work.
+        if (from != null) viewModelScope.launch { runCatching { saved.learn(Hint.SEARCH_FROM) } }
         // Started on the main thread and, with the stations already parsed, finished there
         // before the page is first drawn: a station opened from Home has Home's times on
         // its first frame. The work is picking one station's trains out of feeds already
@@ -184,6 +191,7 @@ class StationScreen(
         val isSaved by viewModel.isSaved.collectAsState()
         val favorites by viewModel.favorites.collectAsState()
         val openedATrain by viewModel.openedATrain.collectAsState()
+        val learned by viewModel.learned.collectAsState()
         val refreshing by viewModel.live.refreshing.collectAsState()
         val snapshot by viewModel.live.alerts.collectAsState()
         val now by viewModel.live.now.collectAsState()
@@ -223,7 +231,7 @@ class StationScreen(
                 // Worked out again only when the plan or its clock changes, like the alerts below.
                 val said = remember(following, wayNow) { if (wayNow != null) WayHere.of(following, wayNow) else null }
                 val wayHere = if (said != null && origin != null && catalog != null && wayNow != null) {
-                    WayOnPage(said, origin, station, following?.plan, wayNow, catalog, page) { navigateTo({ DirectScreen(it, origin.id, station.id) }) }
+                    WayOnPage(said, origin, station, following?.plan, wayNow, catalog, page, Hint.RIDE !in learned) { navigateTo({ DirectScreen(it, origin.id, station.id) }) }
                 } else {
                     null
                 }
@@ -331,6 +339,8 @@ private class WayOnPage(
     val now: Long,
     val names: Catalog,
     val page: Page,
+    /** Whether to say that a tap follows a train, which is only until the rider has done it once. */
+    val tapHint: Boolean,
     val onOpen: () -> Unit,
 )
 
@@ -365,7 +375,7 @@ private fun WayHereBlock(way: WayOnPage) {
                     if (said.unchecked.isNotEmpty()) Note(PlanWords.unchecked(said.unchecked))
                 }
                 // On a line of its own. Beside a name that is long or carries its bullets it would run over.
-                Note(PlanWords.TAP)
+                if (way.tapHint) Note(PlanWords.TAP)
             }
             is WayHere.Changed -> Column(
                 modifier = Modifier
@@ -380,7 +390,7 @@ private fun WayHereBlock(way: WayOnPage) {
                     if (way.plan != null) ChangeRow(said.first.first.route, said.first.second.route, PlanWords.change(said.first, way.plan, way.now, way.names, here = true))
                     if (said.others > 0) Note(PlanWords.others(said.others))
                 }
-                Note(PlanWords.TAP)
+                if (way.tapHint) Note(PlanWords.TAP)
             }
             WayHere.NoTrain -> Column(modifier = Modifier.fillMaxWidth().padding(bottom = 0.75f.gridUnitsAsDp())) {
                 SideEffect { way.page.wayRoom = 0 }
@@ -436,7 +446,7 @@ private fun StationPage(
     // Alerts sit outside the choice below, so they read the same whether the times are
     // loading, missing or all there. A dead board is when "no L between..." matters most.
     val placed = AlertPlaces.of(alerts)
-    val asOf = alertsAsOf?.let { "Alerts as of ${clockLabel(it)}." }
+    val asOf = alertsAsOf?.let { "Alerts last updated ${clockLabel(it)}." }
     if (placed.above.isNotEmpty()) {
         AlertParagraphs(placed.above)
         val more = placed.below.size
@@ -472,7 +482,7 @@ private fun StationPage(
                     }
                 }
                 if (view.namesScheduledTrains()) {
-                    Note("Lighter times are from the timetable.", Modifier.padding(bottom = 0.5f.gridUnitsAsDp()))
+                    Note("Gray times are scheduled, not live.", Modifier.padding(bottom = 0.5f.gridUnitsAsDp()))
                 }
             }
         }
