@@ -13,6 +13,8 @@ import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.viewModelScope
 import com.gios.brightnycsubwaylite.data.Arrival
+import com.gios.brightnycsubwaylite.data.Cities
+import com.gios.brightnycsubwaylite.data.City
 import com.gios.brightnycsubwaylite.data.Board
 import com.gios.brightnycsubwaylite.data.Catalog
 import com.gios.brightnycsubwaylite.data.Ride
@@ -60,8 +62,8 @@ class TrainRef(val feed: String, val trip: String, val platform: String, val nam
     fun rideTo(train: Train, stop: Train.Stop): Ride = Ride(train, from = platform, to = stop.platform)
 
     companion object {
-        /** The trains of one row that can be followed, soonest first. A feed that gives its trips no ids has none. */
-        fun of(trains: List<Arrival>): List<TrainRef> = trains.filter { it.trip.isNotEmpty() && it.feed.isNotEmpty() }.map {
+        /** The trains of one row that can be followed, soonest first. A feed that gives its trips no ids has none, and neither has a city of station boards only. */
+        fun of(trains: List<Arrival>, city: City = Cities.current): List<TrainRef> = trains.filter { city.followsTrains && it.trip.isNotEmpty() && it.feed.isNotEmpty() }.map {
             val line = if (Routes.isExpress(it.route)) "${Routes.glyph(it.route)} express" else it.route
             TrainRef(it.feed, it.trip, it.stop, "$line to ${it.destination}")
         }

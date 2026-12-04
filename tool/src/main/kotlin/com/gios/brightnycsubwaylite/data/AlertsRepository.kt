@@ -24,11 +24,14 @@ import kotlinx.coroutines.launch
  * might never finish.
  */
 class AlertsRepository(
-    private val download: suspend (String) -> ByteArray = { MtaHttp.get(it, requestTimeoutMs = TIMEOUT_MS) },
+    download: (suspend (String) -> ByteArray)? = null,
     private val clock: () -> Long = { System.currentTimeMillis() / 1000 },
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
     private val city: City = Cities.current,
 ) {
+    private val download: suspend (String) -> ByteArray =
+        download ?: { MtaHttp.get(it, requestTimeoutMs = TIMEOUT_MS, accept = city.alertsAccept) }
+
     private val _current = MutableStateFlow(Alerts.NONE)
 
     /** The alerts in hand. Replaced whole by each good download, left alone by a failed one. */
@@ -104,8 +107,7 @@ class AlertsRepository(
         try {
             val bytes = download(city.alertsUrl ?: return null)
             val now = clock()
-            val feed = GtfsRealtime.alerts(bytes, from = now, until = now + Alerts.KEEP_FOR, standard = city.standardAlerts)
-            Alerts.from(feed, checkedAt = now, reading = city.alertReading(catalog ?: Catalog(emptyList())))
+            city.readAlerts(bytes, now, catalog ?: Catalog(emptyList()))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {

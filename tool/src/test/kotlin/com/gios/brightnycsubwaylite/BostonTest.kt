@@ -64,7 +64,7 @@ class CitiesTest {
             assertTrue(parsed.stations.isNotEmpty(), city.id)
             assertTrue(parsed.stations.all { it.platforms.isNotEmpty() && it.routes.isNotEmpty() }, city.id)
             // Every feed a station needs is one the city fetches.
-            inCity(city) { assertTrue(parsed.stations.all { st -> city.slugsFor(st).all { it in city.slugs } }, city.id) }
+            inCity(city) { assertTrue(parsed.stations.all { st -> city.slugsFor(st).all { city.owns(it) } }, city.id) }
         }
     }
 

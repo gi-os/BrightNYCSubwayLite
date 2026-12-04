@@ -42,11 +42,14 @@ import kotlinx.coroutines.withContext
  * dead zone leaves the board on screen instead of blanking it.
  */
 class ArrivalsRepository(
-    private val download: suspend (String) -> ByteArray = { MtaHttp.get(it) },
+    download: (suspend (String) -> ByteArray)? = null,
     private val clock: () -> Long = { System.currentTimeMillis() / 1000 },
     private val dispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val city: City = Cities.current,
 ) {
+    /** What a feed's address is fetched with: the city's own way unless a test gives one. */
+    private val download: suspend (String) -> ByteArray = download ?: { MtaHttp.get(it, accept = city.feedAccept) }
+
     private class Copy(val feed: GtfsRealtime.Feed, val fetchedAt: Long)
 
     private class Slot {
@@ -190,9 +193,8 @@ class ArrivalsRepository(
         val feed = try {
             // A feed is never read before the station file it is read with. A caller with no
             // catalog to give a city that needs one gets a feed that could not be had.
-            val rewrite = catalog?.let { city.tripRewrite(it) }
-            check(rewrite != null || !city.needsCatalog) { "no station file to read the feed with" }
-            GtfsRealtime.parse(download(city.url(slug)), rewrite)
+            check(catalog != null || !city.needsCatalog) { "no station file to read the feed with" }
+            city.readFeed(slug, download(city.url(slug, catalog)), catalog, clock())
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -260,10 +262,10 @@ internal object MtaHttp {
      * its own, but only while neither header is set by hand, and the alerts feed is six
      * times the size without it.
      */
-    suspend fun get(url: String, requestTimeoutMs: Long? = null): ByteArray {
+    suspend fun get(url: String, requestTimeoutMs: Long? = null, accept: String = City.PROTOBUF): ByteArray {
         // The already-encoded string is passed through so the %2F reaches the server.
         val response: HttpResponse = client.get(url) {
-            header("Accept", "application/x-protobuf")
+            header("Accept", accept)
             if (requestTimeoutMs != null) timeout { requestTimeoutMillis = requestTimeoutMs }
         }
         if (!response.status.isSuccess()) throw java.io.IOException("HTTP ${response.status.value}")

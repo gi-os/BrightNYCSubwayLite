@@ -47,6 +47,44 @@ abstract class City {
     /** Where the feed fetched as [slug] is. */
     abstract fun url(slug: String): String
 
+    /** Where it is, for a city whose address for a feed needs the station file. */
+    open fun url(slug: String, catalog: Catalog?): String = url(slug)
+
+    /** True for a name this city fetches a feed by. Where a city has a feed for each station, that is more than [slugs] can list. */
+    open fun owns(slug: String): Boolean = slug in slugs
+
+    /** What the feed's server is asked for, and what the alerts' is. */
+    open val feedAccept: String get() = PROTOBUF
+    open val alertsAccept: String get() = PROTOBUF
+
+    /**
+     * True for a city that is station boards only. A station lists the next trains the same
+     * way, and Home, Nearby, search, favorites and alerts all work, but there is no trip
+     * behind a train on a board: it cannot be opened, there is no ride, and a station's page
+     * has no trains from some other station to it.
+     */
+    open val boardsOnly: Boolean get() = false
+
+    /** True where a train on a board can be opened and a ride followed: everywhere but a city of station boards only. */
+    val followsTrains: Boolean get() = !boardsOnly
+
+    /**
+     * The feed, read from what the server sent for [slug]. [now] is the phone's clock, for a
+     * source that does not date its answer. Most cities send GTFS-realtime, which is read
+     * with this city's [tripRewrite]; a city that sends something else reads it here.
+     */
+    open fun readFeed(slug: String, bytes: ByteArray, catalog: Catalog?, now: Long): GtfsRealtime.Feed {
+        val rewrite = catalog?.let { tripRewrite(it) }
+        check(rewrite != null || !needsCatalog) { "no station file to read the feed with" }
+        return GtfsRealtime.parse(bytes, rewrite)
+    }
+
+    /** The alerts, read from what the server sent, as they are held [now]. Most cities send GTFS-realtime alerts. */
+    open fun readAlerts(bytes: ByteArray, now: Long, catalog: Catalog): Alerts {
+        val feed = GtfsRealtime.alerts(bytes, from = now, until = now + Alerts.KEEP_FOR, standard = standardAlerts)
+        return Alerts.from(feed, checkedAt = now, reading = alertReading(catalog))
+    }
+
     /** Where the service alerts are, or null for a city that has none to read. */
     open val alertsUrl: String? get() = null
 
@@ -97,6 +135,11 @@ abstract class City {
 
     /** The one feed whose last stop's time is not to be believed, if there is one. See [Train.of]. */
     open val railway: String? get() = null
+
+    companion object {
+        const val PROTOBUF = "application/x-protobuf"
+        const val JSON = "application/json"
+    }
 }
 
 /** Turns one alert of a city's feed into what is shown, or null for one that is not about this city's rail. */
@@ -107,7 +150,7 @@ fun interface AlertReading {
 /** Every city, and the one the tool is working for now. */
 object Cities {
     /** The cities in the order the picker lists them. */
-    val all: List<City> = listOf(NewYork, LongIsland, MetroNorth, Boston, Minneapolis)
+    val all: List<City> = listOf(NewYork, LongIsland, MetroNorth, Path, Boston, Bart, Minneapolis, Philadelphia)
 
     /** New York, until the tool is told otherwise. Everything that does not ask is New York's. */
     @Volatile
@@ -116,7 +159,7 @@ object Cities {
     fun byId(id: String?): City? = all.firstOrNull { it.id == id }
 
     /** The city that fetches a feed under [slug], or null for a name no city uses. */
-    fun owning(slug: String): City? = all.firstOrNull { slug in it.slugs }
+    fun owning(slug: String): City? = all.firstOrNull { it.owns(slug) }
 }
 
 object NewYork : City() {
@@ -532,4 +575,142 @@ class MappedMtaAlerts(private val routes: Map<String, String>, private val stops
         if (selectors.isEmpty()) return null
         return Alerts.fromMta(alert.copy(selectors = selectors), lineOf = { it })
     }
+}
+
+/**
+ * A city that is station boards only, whose source says per station which trains are coming
+ * and when and nothing more. See [City.boardsOnly].
+ */
+abstract class BoardsOnlyCity : City() {
+    override val boardsOnly get() = true
+
+    override val needsCatalog get() = true
+
+    override val feedAccept get() = JSON
+
+    /** The answer's text, which is JSON. */
+    protected fun text(bytes: ByteArray) = String(bytes, Charsets.UTF_8)
+}
+
+/**
+ * PATH. One small file for every station, with each train's seconds to go counted from the
+ * message's own time. The Port Authority does not offer it as an API, and may change it
+ * without notice.
+ */
+object Path : BoardsOnlyCity() {
+    override val id = "path"
+    override val place = "New York"
+    override val system = "PATH"
+    override val title = "PATH"
+    override val agency = "The Port Authority"
+    override val asset = "stations-path.json"
+
+    override val slugs = listOf("path")
+
+    override fun url(slug: String) = "https://www.panynj.gov/bin/portauthority/ridepath.json"
+
+    override fun slugsFor(station: Station): List<String> = slugs
+
+    override fun slugsForRoute(route: String, stop: String): List<String> = if (route.isEmpty()) emptyList() else slugs
+
+    override fun readFeed(slug: String, bytes: ByteArray, catalog: Catalog?, now: Long): GtfsRealtime.Feed {
+        val (rows, at) = BoardJson.path(text(bytes), checkNotNull(catalog))
+        return BoardJson.feed(rows, at ?: now)
+    }
+
+    override val alertsUrl get() = "https://www.panynj.gov/bin/portauthority/alerts?agency=PATH&hours=8"
+
+    override val alertsAccept get() = JSON
+
+    override fun alertReading(catalog: Catalog): AlertReading = AlertReading { null }
+
+    override fun readAlerts(bytes: ByteArray, now: Long, catalog: Catalog): Alerts = BoardJson.pathAlerts(text(bytes), now, catalog)
+}
+
+/**
+ * BART. One call for every station, with the minutes to each train counted from the time of
+ * the answer. Its GTFS-realtime feed cannot name a train's line or last stop, so it is not used.
+ */
+object Bart : BoardsOnlyCity() {
+    override val id = "bart"
+    override val place = "Bay Area"
+    override val system = "BART"
+    override val title = "BART"
+    override val agency = "BART"
+    override val asset = "stations-bart.json"
+
+    /**
+     * The key BART prints for everyone on its developer page, www.bart.gov/schedules/developers/api,
+     * under "No strings attached". It is not a secret. BART asks that it be used to give customers
+     * good information and not to hog community resources, and says it may refresh the key.
+     */
+    private const val PUBLIC_KEY = "MW9S-E7SL-26DU-VV8V"
+
+    override val slugs = listOf("bart")
+
+    override fun url(slug: String) = "https://api.bart.gov/api/etd.aspx?cmd=etd&orig=ALL&json=y&key=$PUBLIC_KEY"
+
+    override fun slugsFor(station: Station): List<String> = slugs
+
+    override fun slugsForRoute(route: String, stop: String): List<String> = if (route.isEmpty()) emptyList() else slugs
+
+    override fun readFeed(slug: String, bytes: ByteArray, catalog: Catalog?, now: Long): GtfsRealtime.Feed {
+        val (rows, at) = BoardJson.bart(text(bytes), checkNotNull(catalog))
+        return BoardJson.feed(rows, at ?: now)
+    }
+
+    override val alertsUrl get() = "https://api.bart.gov/gtfsrt/alerts.aspx"
+
+    override val standardAlerts get() = true
+
+    override fun alertReading(catalog: Catalog): AlertReading = StandardAlerts(catalog)
+}
+
+/**
+ * SEPTA's Regional Rail, and only that. There is one request for each station, named by
+ * the station's own name in SEPTA's table, so there is a feed for each, named for its platform.
+ */
+object Philadelphia : BoardsOnlyCity() {
+    override val id = "phl"
+    override val place = "Philadelphia"
+    override val system = "Regional Rail"
+    override val note: String = "Regional Rail only. No live times for the L, B or trolleys."
+    override val title = "Regional Rail"
+    override val agency = "SEPTA"
+    override val asset = "stations-phl.json"
+
+    private const val PREFIX = "phl-"
+
+    /** There is a feed for each station and the names are made from the station file: see [owns]. */
+    override val slugs: List<String> get() = emptyList()
+
+    override fun owns(slug: String) = slug.startsWith(PREFIX)
+
+    override fun slugsFor(station: Station): List<String> = station.platforms.map { PREFIX + it.stop }
+
+    override fun slugsForRoute(route: String, stop: String): List<String> = if (route.isEmpty()) emptyList() else listOf(PREFIX + stop)
+
+    override fun url(slug: String): String = error("a station's address is made from the station file")
+
+    /** The station's name as SEPTA's table has it: the one the station file maps to this feed's platform. */
+    private fun apiName(slug: String, catalog: Catalog): String =
+        catalog.feedStops.entries.first { it.value == slug.removePrefix(PREFIX) }.key
+
+    override fun url(slug: String, catalog: Catalog?): String =
+        "https://www3.septa.org/api/Arrivals/index.php?station=${encode(apiName(slug, checkNotNull(catalog)))}&results=10"
+
+    /** Spaces are %20, not the + of a form, and nothing else is left bare. */
+    internal fun encode(name: String): String = java.net.URLEncoder.encode(name, "UTF-8").replace("+", "%20")
+
+    override fun readFeed(slug: String, bytes: ByteArray, catalog: Catalog?, now: Long): GtfsRealtime.Feed {
+        val station = checkNotNull(catalog)
+        val (rows, at) = BoardJson.septa(text(bytes), apiName(slug, station), station)
+        return BoardJson.feed(rows, at ?: now)
+    }
+
+    override val alertsUrl get() = "https://www3.septa.org/gtfsrt/septarail-pa-us/Service/rtServiceAlerts.pb"
+
+    override val standardAlerts get() = true
+
+    override fun alertReading(catalog: Catalog): AlertReading = StandardAlerts(catalog)
 }

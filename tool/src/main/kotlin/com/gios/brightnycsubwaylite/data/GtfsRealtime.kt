@@ -63,8 +63,21 @@ object GtfsRealtime {
      * given the trip and is on its way or about to be. Without it the trip is only the
      * timetable's: a time that can slip, or a train that never runs. A feed with none of the
      * MTA's extensions cannot say either way, and its trains are taken as running.
+     *
+     * A source that is only a station board, with no trip behind a row, gives a trip of one
+     * stop and says where it is going in [destination]. [endsAt] is the platform of the
+     * station the train ends at, when that can be told: a train that ends at the station
+     * being looked at is not waited for, as for a trip whose last stop it is. Trips read from
+     * a feed have neither.
      */
-    data class Trip(val route: String, val stops: List<StopTime>, val assigned: Boolean = true, val id: String = "")
+    data class Trip(
+        val route: String,
+        val stops: List<StopTime>,
+        val assigned: Boolean = true,
+        val id: String = "",
+        val destination: String? = null,
+        val endsAt: String? = null,
+    )
 
     /**
      * A stop as the feed sends it, for a city whose feed has to be rewritten into the shape the

@@ -406,7 +406,30 @@ object Directions {
     fun arrivals(station: Station, catalog: Catalog, feeds: Map<String, GtfsRealtime.Feed>, nowSeconds: Long): List<Arrival> {
         val platforms = station.platforms.associateBy { it.stop }
         val due = ArrayList<Due>()
+        val rows = ArrayList<Arrival>()
         for ((slug, feed) in feeds) for (trip in feed.trips) {
+            val named = trip.destination
+            if (named != null) {
+                // A row of a station board: one stop and where it is going, nothing behind it.
+                val stop = trip.stops.firstOrNull() ?: continue
+                val platform = platforms[stop.stopId.dropLast(1)] ?: continue
+                val side = side(trip.route, platform.stop, stop.stopId.last()) ?: continue
+                if (stop.time < nowSeconds - 30) continue
+                // Ending here is the same as it being the last stop: not something to wait for.
+                if (trip.endsAt?.let { catalog.stop(it)?.first?.id } == station.id) continue
+                rows += Arrival(
+                    route = Routes.display(trip.route),
+                    direction = side,
+                    epochSeconds = stop.time,
+                    heading = platform.sign(side).ifEmpty { named },
+                    destination = named,
+                    assigned = trip.assigned,
+                    stop = platform.stop,
+                    feed = slug,
+                    trip = trip.id,
+                )
+                continue
+            }
             for ((index, stop) in trip.stops.withIndex()) {
                 val id = stop.stopId
                 if (id.length < 2) continue
@@ -434,6 +457,7 @@ object Directions {
                     trip = it.trip.id,
                 )
             }
+            .plus(rows)
             // The feeds now and then list one train under two trips. The copy that a train
             // has been given is the one to keep.
             .sortedBy { !it.assigned }

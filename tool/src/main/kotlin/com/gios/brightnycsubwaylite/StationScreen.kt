@@ -22,6 +22,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.lifecycle.viewModelScope
 import com.gios.brightnycsubwaylite.data.Board
 import com.gios.brightnycsubwaylite.data.Catalog
+import com.gios.brightnycsubwaylite.data.Cities
 import com.gios.brightnycsubwaylite.data.Change
 import com.gios.brightnycsubwaylite.data.Direct
 import com.gios.brightnycsubwaylite.data.Plan
@@ -95,11 +96,11 @@ class StationViewModel(
     val favorites: StateFlow<Set<String>> =
         saved.favoriteRoutes.stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
 
-    /** Taken as true until read, so the hint about trains does not flash up for someone who has no need of it. */
     /** Whether a line has been favorited in any city. Taken as yes until read, so the hint does not flash up. */
     val favoritedALine: StateFlow<Boolean> =
         saved.favoritedALine.stateIn(viewModelScope, SharingStarted.Eagerly, true)
 
+    /** Taken as true until read, so the hint about trains does not flash up for someone who has no need of it. */
     val openedATrain: StateFlow<Boolean> =
         saved.openedATrain.stateIn(viewModelScope, SharingStarted.Eagerly, true)
 
@@ -177,7 +178,8 @@ class StationScreen(
 
     override fun createViewModel(): StationViewModel {
         val readAsset = lightContext::readAsset
-        return StationViewModel(Subway.saved(lightContext.dataStore), { Subway.catalog(readAsset) }, stationId, from)
+        // A city of station boards only has no trains from here to there, so a page is never opened from another.
+        return StationViewModel(Subway.saved(lightContext.dataStore), { Subway.catalog(readAsset) }, stationId, from.takeIf { Cities.current.followsTrains })
     }
 
     private val wheel = WheelBus()
@@ -214,7 +216,7 @@ class StationScreen(
             onBack = { goBack() },
             refreshing = refreshing,
             bottom = listOf(
-                searchButton { navigateTo({ SearchScreen(it, from = stationId) }) },
+                searchButton { navigateTo({ SearchScreen(it, from = stationId.takeIf { Cities.current.followsTrains }) }) },
                 LightBarButton.Text(
                     text = if (isSaved) "UNSAVE" else "SAVE STATION",
                     onClick = {
@@ -249,7 +251,8 @@ class StationScreen(
                     alertsAsOf = snapshot.checkedAt.takeIf { snapshot.stale(now) },
                     now = now,
                     favorites = favorites,
-                    hint = StationHint.of(station.boroLabel, favoritedALine, openedATrain),
+                    // Where a train cannot be opened, there is no lesson in how to.
+                    hint = StationHint.of(station.boroLabel, favoritedALine, openedATrain || !Cities.current.followsTrains),
                     onRoute = { viewModel.toggleFavorite(it) },
                     onTrains = { trains -> navigateTo({ TrainScreen(it, trains) }) },
                     wayHere = wayHere,

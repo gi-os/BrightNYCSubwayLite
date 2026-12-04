@@ -310,13 +310,24 @@ class MinneapolisTest {
 class CityListTest {
     @Test
     fun theCitiesAreInPickerOrder() {
-        assertEquals(listOf("nyc", "lirr", "mnr", "boston", "msp"), Cities.all.map { it.id })
+        assertEquals(listOf("nyc", "lirr", "mnr", "path", "boston", "bart", "msp", "phl"), Cities.all.map { it.id })
         assertEquals(
-            listOf("New York" to "Subway", "New York" to "LIRR", "New York" to "Metro-North", "Boston" to "The T", "Minneapolis" to "Light rail"),
+            listOf(
+                "New York" to "Subway", "New York" to "LIRR", "New York" to "Metro-North", "New York" to "PATH",
+                "Boston" to "The T", "Bay Area" to "BART", "Minneapolis" to "Light rail", "Philadelphia" to "Regional Rail",
+            ),
             Cities.all.map { it.place to it.system },
         )
-        assertEquals(listOf("NYC Subway", "LIRR", "Metro-North", "Boston T", "Minneapolis Metro"), Cities.all.map { it.title })
-        assertEquals(listOf("The MTA", "The LIRR", "Metro-North", "The MBTA", "Metro Transit"), Cities.all.map { it.agency })
+        assertEquals(
+            listOf("NYC Subway", "LIRR", "Metro-North", "PATH", "Boston T", "BART", "Minneapolis Metro", "Regional Rail"),
+            Cities.all.map { it.title },
+        )
+        assertEquals(
+            listOf("The MTA", "The LIRR", "Metro-North", "The Port Authority", "The MBTA", "BART", "Metro Transit", "SEPTA"),
+            Cities.all.map { it.agency },
+        )
+        assertEquals("Regional Rail only. No live times for the L, B or trolleys.", Cities.byId("phl")?.note)
+        assertEquals(listOf("phl"), Cities.all.filter { it.note != null }.map { it.id })
     }
 
     @Test

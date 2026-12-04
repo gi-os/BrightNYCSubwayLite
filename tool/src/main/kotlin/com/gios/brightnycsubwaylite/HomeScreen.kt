@@ -144,7 +144,8 @@ class HomeViewModel(
                 _ready.value = true
             }
         }
-        _opening.value = if (resumeRide) {
+        // A ride is a train followed, and a city of station boards only has none to follow.
+        _opening.value = if (resumeRide && city.followsTrains) {
             saved.rideToResume(System.currentTimeMillis() / 1000)?.let(Opening::Resume) ?: Opening.Home
         } else {
             Opening.Home
