@@ -16,6 +16,7 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -23,9 +24,11 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 
 /**
- * Downloads the MTA feeds and remembers them for a short while.
+ * Downloads one city's train feeds and remembers them for a short while.
  *
- * There is one of these for the whole tool. The home screen, a station page and the nearby
+ * There is one of these for the whole tool at a time: a change of city puts a new one in
+ * its place, and with it nothing the old city had is held, shared or still on its way.
+ * See [close]. The home screen, a station page and the nearby
  * list often want the same feed within seconds of each other; each feed is fetched once and
  * shared, and everyone asking while a download is in flight waits on that one download and
  * gets its answer, good or bad. On a weak signal that is one timeout, not one per station.
@@ -39,10 +42,14 @@ import kotlinx.coroutines.withContext
  * dead zone leaves the board on screen instead of blanking it.
  */
 class ArrivalsRepository(
-    private val download: suspend (String) -> ByteArray = { MtaHttp.get(it) },
+    download: (suspend (String) -> ByteArray)? = null,
     private val clock: () -> Long = { System.currentTimeMillis() / 1000 },
     private val dispatcher: CoroutineDispatcher = Dispatchers.Default,
+    private val city: City = Cities.current,
 ) {
+    /** What a feed's address is fetched with: the city's own way unless a test gives one. */
+    private val download: suspend (String) -> ByteArray = download ?: { MtaHttp.get(it, accept = city.feedAccept) }
+
     private class Copy(val feed: GtfsRealtime.Feed, val fetchedAt: Long)
 
     private class Slot {
@@ -71,7 +78,7 @@ class ArrivalsRepository(
      * together on this repository's own threads.
      */
     suspend fun board(station: Station, catalog: Catalog, force: Boolean = false): Board = withContext(dispatcher) {
-        val fetched = Feeds.slugsFor(station).map { slug -> async { fetch(slug, force) } }.awaitAll()
+        val fetched = Feeds.slugsFor(station).map { slug -> async { fetch(slug, force, catalog) } }.awaitAll()
         assemble(station, catalog, fetched, clock())
     }
 
@@ -97,9 +104,12 @@ class ArrivalsRepository(
      * same copy a board gets, so a train followed while a board is up on the same line
      * costs nothing more. When the download fails the copy from before it is handed back,
      * and null when there is none: the feed's own timestamp says which it was.
+     *
+     * A city whose feed is read with the help of its station file needs [catalog] here, as
+     * it does wherever else a feed is downloaded. Without it such a feed is not read.
      */
-    suspend fun feed(slug: String, force: Boolean = false): GtfsRealtime.Feed? =
-        withContext(dispatcher) { fetch(slug, force).feed }
+    suspend fun feed(slug: String, force: Boolean = false, catalog: Catalog? = null): GtfsRealtime.Feed? =
+        withContext(dispatcher) { fetch(slug, force, catalog).feed }
 
     /** The copy of [slug] in hand, without touching the network, or null. */
     fun peekFeed(slug: String): GtfsRealtime.Feed? = synchronized(lock) { held(slug, clock()) }
@@ -121,7 +131,7 @@ class ArrivalsRepository(
      * plan knows which feeds it was made from, and names the lines it could not check.
      */
     suspend fun plan(from: Station, to: Station, catalog: Catalog, force: Boolean = false): Plan = withContext(dispatcher) {
-        val fetched = Planner.slugs(from, to).map { slug -> async { fetch(slug, force) } }.awaitAll()
+        val fetched = Planner.slugs(from, to).map { slug -> async { fetch(slug, force, catalog) } }.awaitAll()
         Planner.plan(from, to, catalog, current(fetched), clock())
     }
 
@@ -149,7 +159,7 @@ class ArrivalsRepository(
         return Board.of(station, Directions.arrivals(station, catalog, feeds, now), fetched.map { it.source }, now)
     }
 
-    private suspend fun fetch(slug: String, force: Boolean): Fetched {
+    private suspend fun fetch(slug: String, force: Boolean, catalog: Catalog?): Fetched {
         val running = synchronized(lock) {
             val slot = slots.getOrPut(slug) { Slot() }
             val now = clock()
@@ -163,7 +173,7 @@ class ArrivalsRepository(
             } else {
                 inFlight?.cancel()
                 slot.startedAt = now
-                start(slug, slot).also { slot.running = it }
+                start(slug, slot, catalog).also { slot.running = it }
             }
         }
         val fresh = try {
@@ -179,9 +189,12 @@ class ArrivalsRepository(
         return Fetched(slug, kept, old = kept != null)
     }
 
-    private fun start(slug: String, slot: Slot): Deferred<GtfsRealtime.Feed?> = scope.async {
+    private fun start(slug: String, slot: Slot, catalog: Catalog?): Deferred<GtfsRealtime.Feed?> = scope.async {
         val feed = try {
-            GtfsRealtime.parse(download(Feeds.url(slug)))
+            // A feed is never read before the station file it is read with. A caller with no
+            // catalog to give a city that needs one gets a feed that could not be had.
+            check(catalog != null || !city.needsCatalog) { "no station file to read the feed with" }
+            city.readFeed(slug, download(city.url(slug, catalog)), catalog, clock())
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -195,6 +208,14 @@ class ArrivalsRepository(
             }
         }
         feed
+    }
+
+    /**
+     * Gives up everything this holds: downloads still on their way are cancelled and no
+     * later one is started. For a change of city, whose feeds are of no use to the next.
+     */
+    fun close() {
+        scope.cancel()
     }
 
     /** The copy of [slug] in hand, unless it is too old to show. Call with the lock held. */
@@ -222,7 +243,7 @@ class ArrivalsRepository(
     }
 }
 
-/** The one HTTP client behind every request to the MTA, shared by the trains and the alerts. */
+/** The one HTTP client behind every request to a city's feeds, shared by the trains and the alerts. */
 internal object MtaHttp {
     private val client by lazy {
         HttpClient(OkHttp) {
@@ -241,10 +262,10 @@ internal object MtaHttp {
      * its own, but only while neither header is set by hand, and the alerts feed is six
      * times the size without it.
      */
-    suspend fun get(url: String, requestTimeoutMs: Long? = null): ByteArray {
+    suspend fun get(url: String, requestTimeoutMs: Long? = null, accept: String = City.PROTOBUF): ByteArray {
         // The already-encoded string is passed through so the %2F reaches the server.
         val response: HttpResponse = client.get(url) {
-            header("Accept", "application/x-protobuf")
+            header("Accept", accept)
             if (requestTimeoutMs != null) timeout { requestTimeoutMillis = requestTimeoutMs }
         }
         if (!response.status.isSuccess()) throw java.io.IOException("HTTP ${response.status.value}")

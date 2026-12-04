@@ -22,6 +22,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.lifecycle.viewModelScope
 import com.gios.brightnycsubwaylite.data.Board
 import com.gios.brightnycsubwaylite.data.Catalog
+import com.gios.brightnycsubwaylite.data.Cities
 import com.gios.brightnycsubwaylite.data.Change
 import com.gios.brightnycsubwaylite.data.Direct
 import com.gios.brightnycsubwaylite.data.Plan
@@ -94,6 +95,10 @@ class StationViewModel(
 
     val favorites: StateFlow<Set<String>> =
         saved.favoriteRoutes.stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
+
+    /** Whether a line has been favorited in any city. Taken as yes until read, so the hint does not flash up. */
+    val favoritedALine: StateFlow<Boolean> =
+        saved.favoritedALine.stateIn(viewModelScope, SharingStarted.Eagerly, true)
 
     /** Taken as true until read, so the hint about trains does not flash up for someone who has no need of it. */
     val openedATrain: StateFlow<Boolean> =
@@ -173,7 +178,8 @@ class StationScreen(
 
     override fun createViewModel(): StationViewModel {
         val readAsset = lightContext::readAsset
-        return StationViewModel(Subway.saved(lightContext.dataStore), { Subway.catalog(readAsset) }, stationId, from)
+        // A city of station boards only has no trains from here to there, so a page is never opened from another.
+        return StationViewModel(Subway.saved(lightContext.dataStore), { Subway.catalog(readAsset) }, stationId, from.takeIf { Cities.current.followsTrains })
     }
 
     private val wheel = WheelBus()
@@ -191,6 +197,7 @@ class StationScreen(
         val isSaved by viewModel.isSaved.collectAsState()
         val favorites by viewModel.favorites.collectAsState()
         val openedATrain by viewModel.openedATrain.collectAsState()
+        val favoritedALine by viewModel.favoritedALine.collectAsState()
         val learned by viewModel.learned.collectAsState()
         val refreshing by viewModel.live.refreshing.collectAsState()
         val snapshot by viewModel.live.alerts.collectAsState()
@@ -209,7 +216,7 @@ class StationScreen(
             onBack = { goBack() },
             refreshing = refreshing,
             bottom = listOf(
-                searchButton { navigateTo({ SearchScreen(it, from = stationId) }) },
+                searchButton { navigateTo({ SearchScreen(it, from = stationId.takeIf { Cities.current.followsTrains }) }) },
                 LightBarButton.Text(
                     text = if (isSaved) "UNSAVE" else "SAVE STATION",
                     onClick = {
@@ -244,7 +251,8 @@ class StationScreen(
                     alertsAsOf = snapshot.checkedAt.takeIf { snapshot.stale(now) },
                     now = now,
                     favorites = favorites,
-                    hint = StationHint.of(station.boroLabel, favorites.isNotEmpty(), openedATrain),
+                    // Where a train cannot be opened, there is no lesson in how to.
+                    hint = StationHint.of(station.boroLabel, favoritedALine, openedATrain || !Cities.current.followsTrains),
                     onRoute = { viewModel.toggleFavorite(it) },
                     onTrains = { trains -> navigateTo({ TrainScreen(it, trains) }) },
                     wayHere = wayHere,
@@ -261,11 +269,15 @@ class StationScreen(
  * again: a line to make it a favorite, a train to see its stops and follow it.
  */
 internal object StationHint {
-    fun of(borough: String, hasFavorites: Boolean, openedATrain: Boolean): String = when {
-        !hasFavorites && !openedATrain -> "$borough  ·  tap a line to favorite, a train to follow"
-        !hasFavorites -> "$borough  ·  tap a line to favorite"
-        !openedATrain -> "$borough  ·  tap a train to follow it"
-        else -> borough
+    fun of(borough: String, hasFavorites: Boolean, openedATrain: Boolean): String {
+        val hint = when {
+            !hasFavorites && !openedATrain -> "tap a line to favorite, a train to follow"
+            !hasFavorites -> "tap a line to favorite"
+            !openedATrain -> "tap a train to follow it"
+            else -> return borough
+        }
+        // A city whose stations name no town has nothing to put before the dot.
+        return if (borough.isEmpty()) hint.replaceFirstChar { it.uppercase() } else "$borough  ·  $hint"
     }
 }
 
@@ -440,7 +452,8 @@ private fun StationPage(
 ) {
     val station = board.station
     RouteBadgeRow(routes = station.routes, favorites = favorites, onRouteClick = onRoute)
-    Note(text = hint, modifier = Modifier.padding(bottom = 0.75f.gridUnitsAsDp()))
+    // With no town to name and nothing left to teach the line is empty: keep its room, not a blank line.
+    if (hint.isNotEmpty()) Note(text = hint, modifier = Modifier.padding(bottom = 0.75f.gridUnitsAsDp())) else Spacer(Modifier.height(0.75f.gridUnitsAsDp()))
     if (wayHere != null) WayHereBlock(wayHere)
 
     // Alerts sit outside the choice below, so they read the same whether the times are
@@ -482,7 +495,7 @@ private fun StationPage(
                     }
                 }
                 if (view.namesScheduledTrains()) {
-                    Note("Gray times are scheduled, not live.", Modifier.padding(bottom = 0.5f.gridUnitsAsDp()))
+                    Note("Gray times are scheduled.", Modifier.padding(bottom = 0.5f.gridUnitsAsDp()))
                 }
             }
         }

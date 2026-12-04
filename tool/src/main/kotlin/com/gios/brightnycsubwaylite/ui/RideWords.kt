@@ -1,6 +1,7 @@
 package com.gios.brightnycsubwaylite.ui
 
 import com.gios.brightnycsubwaylite.data.Catalog
+import com.gios.brightnycsubwaylite.data.Cities
 import com.gios.brightnycsubwaylite.data.Ride
 import com.gios.brightnycsubwaylite.data.RideState
 import com.gios.brightnycsubwaylite.data.Routes
@@ -32,7 +33,7 @@ object RideWords {
     fun stops(count: Int): String = if (count == 1) "1 stop" else "$count stops"
 
     /** Said of a trip no train has yet, wherever its times are shown. */
-    const val TIMETABLE = "Scheduled times, not live."
+    const val TIMETABLE = "Scheduled times."
 
     /** "in about 6 min", or "now" for anything under half a minute. */
     private fun inAbout(time: Long, now: Long): String {
@@ -144,10 +145,10 @@ object RideWords {
     }
 
     /** A train that went missing with stops and times still ahead of it. A new number is the usual reason at the end of a line. */
-    const val GONE = "The MTA is no longer tracking this train.\n\nIt may be out of service or listed as a different train."
+    val GONE: String get() = "${Cities.current.agency} is no longer tracking this train.\n\nIt may be out of service or listed as a different train."
 
     /** A train that is not there to be found, and by its times, or for all that is known of it, has had time to run. */
-    const val FINISHED_UNSEEN = "The MTA is no longer tracking this train.\n\nIt has probably reached its last stop."
+    val FINISHED_UNSEEN: String get() = "${Cities.current.agency} is no longer tracking this train.\n\nIt has probably reached its last stop."
 
     /**
      * What is known of a trip no train has yet, which is only that. Until its time to set
@@ -349,7 +350,7 @@ object RideWords {
                 note = old,
             )
             is RideState.Lost -> Statement(
-                headline = "The MTA is no longer tracking this train.",
+                headline = "${Cities.current.agency} is no longer tracking this train.",
                 body = listOfNotNull(
                     "Last update at ${clockLabel(state.since)}.",
                     if (state.due > 0) "It was due at $to at ${clockLabel(state.due)}." else null,

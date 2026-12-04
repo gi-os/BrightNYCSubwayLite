@@ -70,11 +70,11 @@ class PlanWordsTest {
         assertFalse(slot.running)
         // The same two lines as a moving train's, with "at" for "about", and a line under them that says whose times they are.
         assertEquals(
-            listOf("Leaves at ${clock(slot.leaves)}", "Arrives at ${clock(slot.arrives)}", "Uptown  ·  to Parkchester  ·  1 stop", "Scheduled times, not live."),
+            listOf("Leaves at ${clock(slot.leaves)}", "Arrives at ${clock(slot.arrives)}", "Uptown  ·  to Parkchester  ·  1 stop", "Scheduled times."),
             plan.said("096200_6..N03R"),
         )
         assertEquals(
-            listOf("Leaves there at ${clock(slot.leaves)}", "Arrives here at ${clock(slot.arrives)}", "Uptown  ·  to Parkchester  ·  1 stop", "Scheduled times, not live."),
+            listOf("Leaves there at ${clock(slot.leaves)}", "Arrives here at ${clock(slot.arrives)}", "Uptown  ·  to Parkchester  ·  1 stop", "Scheduled times."),
             plan.said("096200_6..N03R", here = true),
         )
         assertFalse(PlanWords.row(slot, plan, now, catalog).sure)
@@ -222,10 +222,10 @@ class PlanWordsTest {
                 val lines = listOfNotNull(row.leaves, row.arrives)
                 if (train.running) {
                     assertTrue(lines.all { "about" in it || it.endsWith("now") }, lines.toString())
-                    assertTrue(row.warning != "Scheduled times, not live.")
+                    assertTrue(row.warning != "Scheduled times.")
                 } else {
                     assertTrue(lines.all { " at " in it } && lines.none { "about" in it }, lines.toString())
-                    assertEquals("Scheduled times, not live.", row.warning)
+                    assertEquals("Scheduled times.", row.warning)
                     assertFalse(row.sure)
                 }
             }

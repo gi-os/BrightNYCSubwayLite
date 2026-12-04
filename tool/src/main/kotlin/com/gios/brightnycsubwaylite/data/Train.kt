@@ -201,7 +201,7 @@ data class Train(
             there && asLastSeen(now) -> Where(next, How.WAS_THERE, heldSince ?: stoodSince)
             there && !live -> Where(next, How.THERE, stoodSince)
             there -> heldSince?.let { Where(next, How.HELD, it) }
-                ?: Where(next, if (feed in ALWAYS_STOPPED && stoodSince > 0 && now - stoodSince > AT_FOR) How.REACHED else How.THERE, stoodSince)
+                ?: Where(next, if (feed in alwaysStopped && stoodSince > 0 && now - stoodSince > AT_FOR) How.REACHED else How.THERE, stoodSince)
             starting && next.id == stops.first().id -> Where(next, How.STARTING)
             asLastSeen(now) -> Where(next, How.WAS_COMING)
             else -> Where(next, How.COMING)
@@ -466,14 +466,15 @@ data class Train(
 
         private const val NEAR_END = 3 * 60L
 
-        private const val RAILWAY = "gtfs-si"
+        /** The one feed whose last stop's time is not to be believed, if the city has one. See [City.railway]. */
+        private val railway: String? get() = Cities.current.railway
 
         /**
-         * The feeds that call every train stopped on every download: the lettered lines
-         * and the G. On them the word says nothing, and where the train is goes by the
-         * stop it names.
+         * The feeds that call every train stopped on every download: in New York, the
+         * lettered lines and the G. On them the word says nothing, and where the train is
+         * goes by the stop it names. Another city's feeds have no such quirk.
          */
-        private val ALWAYS_STOPPED = setOf("gtfs-ace", "gtfs-bdfm", "gtfs-g", "gtfs-jz", "gtfs-nqrw")
+        private val alwaysStopped: Set<String> get() = Cities.current.alwaysStopped
 
         /**
          * The part of a trip id that stays put: when it set out, its line and which way
@@ -500,9 +501,9 @@ data class Train(
                 .map { Stop(it.stopId, it.time) }
             // The railway's time for a train's last stop stays some forty minutes off until
             // the train is there. No time is better than that one.
-            if (slug == RAILWAY && stops.isNotEmpty()) stops = stops.dropLast(1) + stops.last().copy(time = 0)
+            if (slug == railway && stops.isNotEmpty()) stops = stops.dropLast(1) + stops.last().copy(time = 0)
             val position = feed.positions[trip.id]
-            val assigned = trip.assigned && !(slug == RAILWAY && position != null && position.status == null)
+            val assigned = trip.assigned && !(slug == railway && position != null && position.status == null)
             // The place the feed gives a trip with no train is only the timetable walking down its list.
             val named = position?.takeIf { assigned && it.sighting(feed) }?.let { seen -> stops.indexOfFirst { it.id == seen.stopId } } ?: -1
             // The lettered lines can go on listing a stop after the train has reached the

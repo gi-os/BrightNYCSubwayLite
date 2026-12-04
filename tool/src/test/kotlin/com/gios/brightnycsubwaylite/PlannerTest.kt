@@ -1044,7 +1044,7 @@ class PlannerPositionsTest {
         assertEquals(listOf("SI 069100_SI..N 11:31:00 -- 20 slot"), inbound.offered())
         val row = PlanWords.row(inbound.trains.first(), inbound, now, catalog)
         assertEquals("Leaves at ${clockLabel(inbound.trains.first().leaves)}", row.leaves)
-        assertEquals("Scheduled times, not live.", row.warning)
+        assertEquals("Scheduled times.", row.warning)
         assertFalse(row.sure)
         // The trips already on their way are trains.
         val feed = day.feeds.getValue("gtfs-si")

@@ -132,7 +132,7 @@ object PlanWords {
             detail = "Change at ${catalog.stopName(way.first.to).ifEmpty { way.at.name }.replace(' ', '\u00A0')} to the ${lines(way.lines).replace(' ', '\u00A0')}",
             more = listOf("${minutes(way.window)} min to change", RideWords.stops(way.stops)).joinToString(BETWEEN) { it.replace(' ', '\u00A0') },
             warning = when {
-                !second.running -> "The second train's times are scheduled, not live."
+                !second.running -> "The second train's times are scheduled."
                 held -> "The second train is being held. Times may change."
                 else -> null
             },

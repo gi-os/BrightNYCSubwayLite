@@ -7,6 +7,8 @@ import com.gios.brightnycsubwaylite.data.AlertsRepository
 import com.gios.brightnycsubwaylite.data.ArrivalsRepository
 import com.gios.brightnycsubwaylite.data.Board
 import com.gios.brightnycsubwaylite.data.Catalog
+import com.gios.brightnycsubwaylite.data.Cities
+import com.gios.brightnycsubwaylite.data.City
 import com.gios.brightnycsubwaylite.data.Plan
 import com.gios.brightnycsubwaylite.data.Ride
 import com.gios.brightnycsubwaylite.data.SavedStore
@@ -25,27 +27,55 @@ import kotlinx.coroutines.withContext
 
 /**
  * The parts every screen shares: the station catalog, the feed cache, the service alerts
- * and what is saved. There is one of each, so two screens that want the same feed share
- * one download and one copy.
+ * and what is saved. There is one of each at a time, so two screens that want the same feed
+ * share one download and one copy.
+ *
+ * They are all for one city, the one the tool is working for ([city]). Changing it puts a
+ * new feed cache and a new alerts download in the place of the old, which are let go of,
+ * so nothing of one city's trains or alerts is ever held, shared or still arriving for
+ * another. Each city's stations are read once and kept: they do not change.
  */
 object Subway {
-    val arrivals = ArrivalsRepository()
-
-    val alerts = AlertsRepository()
+    @Volatile
+    var arrivals = ArrivalsRepository()
+        private set
 
     @Volatile
-    private var catalog: Catalog? = null
+    var alerts = AlertsRepository()
+        private set
+
+    private val catalogs = HashMap<String, Catalog>()
 
     @Volatile
     private var saved: SavedStore? = null
 
-    /** Parses the 445 stations once, off the main thread, and keeps them. */
-    suspend fun catalog(readAsset: (String) -> ByteArray): Catalog =
-        catalog ?: withContext(Dispatchers.Default) {
-            synchronized(this@Subway) {
-                catalog ?: Catalog.parse(String(readAsset("stations.json"), Charsets.UTF_8)).also { catalog = it }
+    /** The city everything above is for. New York until told otherwise. */
+    val city: City get() = Cities.current
+
+    /**
+     * Makes [next] the city. The feed cache and the alerts of the one before it are closed
+     * and replaced. Choosing the city already chosen changes nothing.
+     */
+    @Synchronized
+    fun use(next: City) {
+        if (next.id == Cities.current.id) return
+        arrivals.close()
+        alerts.close()
+        Cities.current = next
+        arrivals = ArrivalsRepository(city = next)
+        alerts = AlertsRepository(city = next)
+    }
+
+    /** Parses the current city's stations once, off the main thread, and keeps them. */
+    suspend fun catalog(readAsset: (String) -> ByteArray): Catalog {
+        val city = Cities.current
+        synchronized(catalogs) { catalogs[city.id] }?.let { return it }
+        return withContext(Dispatchers.Default) {
+            synchronized(catalogs) {
+                catalogs.getOrPut(city.id) { Catalog.parse(String(readAsset(city.asset), Charsets.UTF_8)) }
             }
         }
+    }
 
     fun saved(dataStore: DataStore<Preferences>): SavedStore =
         saved ?: synchronized(this) { saved ?: SavedStore(dataStore).also { saved = it } }
@@ -211,6 +241,10 @@ class LiveBoards(
 
     private var stations: List<Station> = emptyList()
 
+    /** The stations as last read, which a city that reads its alerts with them needs to be handed. */
+    @Volatile
+    private var loaded: Catalog? = null
+
     private val loop = LiveLoop(
         scope = scope,
         clock = clock,
@@ -220,7 +254,7 @@ class LiveBoards(
         load = ::load,
         // Alerts are asked for once the trains are back, never beside them, and are not
         // waited for. Most times this does nothing: the copy in hand is new enough.
-        afterLoad = { forced -> if (stations.isNotEmpty()) alertsRepository.refresh(force = forced) },
+        afterLoad = { forced -> if (stations.isNotEmpty()) alertsRepository.refresh(force = forced, catalog = loaded) },
     )
 
     val refreshing: StateFlow<Boolean> get() = loop.refreshing
@@ -246,7 +280,7 @@ class LiveBoards(
         val seeds = if (unknown.isEmpty()) {
             emptyMap()
         } else {
-            val cat = catalog()
+            val cat = catalog().also { loaded = it }
             unknown.associate { it.id to arrivals.peek(it, cat) }
         }
         loop.confined {
@@ -268,7 +302,7 @@ class LiveBoards(
     private suspend fun load(force: Boolean) {
         val following = stations
         if (following.isEmpty()) return
-        val cat = catalog()
+        val cat = catalog().also { loaded = it }
         coroutineScope {
             following.forEach { station ->
                 launch { merge(arrivals.board(station, cat, force)) }
@@ -373,7 +407,7 @@ class LiveTrain(
         val cat = catalog()
         // A pass still waiting here when the rider chooses another train is cancelled with
         // the loop it belongs to, so what comes back is always about the train now followed.
-        val feed = arrivals.feed(following.slug, force)
+        val feed = arrivals.feed(following.slug, force, cat)
         loop.readClock()
         val known = _following.value.train
         _following.value = when {
@@ -547,7 +581,7 @@ class LiveOtherTrains(
 
     private suspend fun load(force: Boolean) {
         val cat = catalog()
-        val feed = arrivals.feed(ride.train.feed, force)
+        val feed = arrivals.feed(ride.train.feed, force, cat)
         val now = loop.readClock()
         // A download that failed hands back the copy from before it. How old that is shows on the screen.
         _choice.value = if (feed == null) {

@@ -92,11 +92,17 @@ dependencies {
     ksp(libs.androidx.room.compiler)
 }
 
-// The tests read the station file by path (Fixtures.catalog), which Gradle cannot see.
+// The tests read the station files by path (Fixtures.catalog), which Gradle cannot see.
 // Named as an input here, a regenerated stations.json runs them again.
 tasks.withType<Test>().configureEach {
     inputs.file("src/main/assets/stations.json")
         .withPropertyName("stationFile")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.file("src/main/assets/stations-boston.json")
+        .withPropertyName("bostonStationFile")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.dir("src/test/resources/cities")
+        .withPropertyName("cityFeeds")
         .withPathSensitivity(PathSensitivity.RELATIVE)
 }
 

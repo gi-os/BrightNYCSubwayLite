@@ -45,6 +45,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.TextUnit
 import com.gios.brightnycsubwaylite.data.Board
+import com.gios.brightnycsubwaylite.data.City
 import com.gios.brightnycsubwaylite.data.Routes
 import com.gios.brightnycsubwaylite.data.ServiceAlert
 import com.gios.brightnycsubwaylite.data.Station
@@ -331,8 +332,8 @@ fun RouteBadge(route: String, size: Bullet, modifier: Modifier = Modifier) {
     val colors = LightThemeTokens.colors
     val glyph = Routes.glyph(route)
     val diameter = size.units.gridUnitsAsDp()
-    // "SIR" has to fit where one letter usually sits.
-    val letter = with(LocalDensity.current) { (diameter * if (glyph.length >= 3) 0.34f else 0.5f).toSp() }
+    // "SIR" has to fit where one letter usually sits, and so do the "RL" and "OL" of another city.
+    val letter = with(LocalDensity.current) { (diameter * when { glyph.length >= 3 -> 0.34f; glyph.length == 2 -> 0.4f; else -> 0.5f }).toSp() }
     Box(
         modifier = modifier
             .size(diameter)
@@ -740,6 +741,49 @@ fun StationLabel(text: String, station: Station, bullets: Boolean, modifier: Mod
             station.routes.forEach { RouteBadge(it, Bullet.Row) }
             Note(station.boroLabel)
         }
+    }
+}
+
+/**
+ * One city in the list of cities: the place, the system beside it in small grey type, and
+ * the city's note, if it has one, on a line of its own. The city already chosen carries the
+ * star a favorite line does.
+ */
+@Composable
+fun CityRow(city: City, chosen: Boolean, onClick: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .lightClickable(onClick = onClick)
+            .padding(bottom = 0.75f.gridUnitsAsDp()),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            LightText(text = city.place, variant = LightTextVariant.Copy)
+            Note(city.system, Modifier.padding(start = Space.BESIDE.gridUnitsAsDp()))
+            if (chosen) {
+                LightIcon(
+                    icon = LightIcons.STAR,
+                    size = STAR_UNITS,
+                    contentDescription = "Selected",
+                    modifier = Modifier.padding(start = Space.BESIDE.gridUnitsAsDp()),
+                )
+            }
+        }
+        city.note?.let { Note(it) }
+    }
+}
+
+/** One line of Settings: what it sets, and under it what it is set to. Tapping it opens where that is changed. */
+@Composable
+fun SettingRow(name: String, value: String, onClick: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .lightClickable(onClick = onClick)
+            .padding(bottom = 0.75f.gridUnitsAsDp()),
+    ) {
+        LightText(text = name, variant = LightTextVariant.Copy)
+        Note(value)
     }
 }
 

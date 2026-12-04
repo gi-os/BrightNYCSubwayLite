@@ -245,20 +245,26 @@ data class Board(
     }
 }
 
-/** Line names as the feeds spell them versus how they are drawn. */
+/**
+ * Line names as the feeds spell them versus how they are drawn. The shuttle, railway and
+ * express rules are the MTA's: another city's labels are used as its station file has them.
+ * See [City.mtaRouteNames].
+ */
 object Routes {
+    private val mta: Boolean get() = Cities.current.mtaRouteNames
+
     /**
      * "GS", "FS" and "H" are the three shuttles, all signed S. "SI" is the Staten Island
      * Railway and "SS" its rush-hour express, which riders do not tell apart by name.
      */
     fun display(feedRoute: String): String = when (val r = feedRoute.uppercase()) {
-        "GS", "FS", "H" -> "S"
-        "SI", "SS" -> "SIR"
+        "GS", "FS", "H" -> if (mta) "S" else r
+        "SI", "SS" -> if (mta) "SIR" else r
         else -> r
     }
 
     /** Express services ("6X", "7X", "FX") are drawn as a diamond around the plain letter. */
-    fun isExpress(route: String): Boolean = route.length == 2 && route[1] == 'X'
+    fun isExpress(route: String): Boolean = mta && route.length == 2 && route[1] == 'X'
 
     fun glyph(route: String): String = if (isExpress(route)) route.dropLast(1) else route
 
@@ -270,7 +276,7 @@ object Routes {
      * all three shuttles as "S"; which one it is can only be told from the stop: 42 St has
      * numbered stops (901, 902), Rockaway Park has H stops, and Franklin Av is the rest.
      */
-    fun feedId(route: String, stop: String): String = when (route) {
+    fun feedId(route: String, stop: String): String = if (!mta) route else when (route) {
         "SIR" -> "SI"
         "S" -> when {
             stop.firstOrNull()?.isDigit() == true -> "GS"
@@ -285,56 +291,33 @@ object Routes {
      * the "6X" is an alert for the 6, and the railway turns up as "SI", "SIR" and "SS".
      */
     fun alertId(feedRoute: String): String = when (val r = feedRoute.uppercase()) {
-        "SIR", "SS" -> "SI"
+        "SIR", "SS" -> if (mta) "SI" else r
         else -> plain(r)
     }
 }
 
-/** The MTA's realtime feeds. No key is needed. */
+/**
+ * The realtime feeds of the city the tool is working for: which one a line rides in, where
+ * it is fetched. The MTA's need no key. See [City].
+ */
 object Feeds {
-    /**
-     * The gateway treats "nyct/<slug>" as one path segment, so the slash has to stay
-     * percent-encoded or the request is refused.
-     */
-    fun url(slug: String) = "https://api-endpoint.mta.info/Dataservice/mtagtfsfeeds/nyct%2F$slug"
+    /** Where the feed fetched as [slug] is. */
+    fun url(slug: String) = Cities.current.url(slug)
 
-    /** Service alerts for every line in one feed. Its slash has to stay encoded too. */
+    /** New York's service alerts for every line in one feed. Its slash has to stay encoded too. */
     const val ALERTS = "https://api-endpoint.mta.info/Dataservice/mtagtfsfeeds/camsys%2Fsubway-alerts"
 
-    internal fun forRoute(route: String, stop: String): List<String> = when (route.uppercase()) {
-        "1", "2", "3", "4", "5", "6", "7" -> listOf("gtfs")
-        "A", "C", "E" -> listOf("gtfs-ace")
-        "B", "D", "F", "M" -> listOf("gtfs-bdfm")
-        "G" -> listOf("gtfs-g")
-        "J", "Z" -> listOf("gtfs-jz")
-        "N", "Q", "R", "W" -> listOf("gtfs-nqrw")
-        "L" -> listOf("gtfs-l")
-        "SIR" -> listOf("gtfs-si")
-        // The 42 St shuttle rides in the numbered feed, Franklin Av with the B D F M and Rockaway Park with the A C E.
-        "S" -> if (stop.firstOrNull()?.isDigit() == true) listOf("gtfs") else listOf("gtfs-ace", "gtfs-bdfm")
-        else -> emptyList()
-    }
+    internal fun forRoute(route: String, stop: String): List<String> = Cities.current.slugsForRoute(route, stop)
 
-    /**
-     * Every feed that can carry a train for [station]. The A C E and B D F M share so much
-     * track, and swap onto each other so often on nights and weekends, that a station on
-     * one is always checked in both.
-     */
-    fun slugsFor(station: Station): List<String> {
-        val slugs = station.platforms
-            .flatMap { p -> p.routes.flatMap { forRoute(it, p.stop) } }
-            .toMutableSet()
-        if ("gtfs-ace" in slugs || "gtfs-bdfm" in slugs) {
-            slugs += "gtfs-ace"
-            slugs += "gtfs-bdfm"
-        }
-        return slugs.sorted()
-    }
+    /** Every feed that can carry a train for [station]. */
+    fun slugsFor(station: Station): List<String> = Cities.current.slugsFor(station)
 }
 
 /** Names a direction of travel. */
 object Directions {
     private const val MANHATTAN = "M"
+
+    private val city: City get() = Cities.current
 
     /**
      * The side of the platform a train leaves from: the letter that ends its stop id, or
@@ -351,7 +334,7 @@ object Directions {
             'S' -> Direction.SOUTH
             else -> return null
         }
-        val againstTheJ = route == "M" && stop.startsWith("M") && (stop.drop(1).toIntOrNull() ?: 0) >= 11
+        val againstTheJ = city.boroughHeadings && route == "M" && stop.startsWith("M") && (stop.drop(1).toIntOrNull() ?: 0) >= 11
         return if (againstTheJ) side.opposite else side
     }
 
@@ -368,12 +351,16 @@ object Directions {
      *     name however many places the trains end or turn back: everything leaving
      *     Atlantic Av the other way is "Brooklyn". Each train's own last stop is on its row.
      *  5. In Manhattan, for a train that ends there, its last stop.
+     *
+     * Elsewhere there is no borough to speak of: a heading is the platform's sign for that
+     * side where it has one, and otherwise the whole name of the train's last stop.
      */
     fun heading(station: Station, platform: Platform, direction: Direction, terminal: Pair<Station, Platform>, viaManhattan: Boolean): String {
         val sign = platform.sign(direction)
         val end = terminal.first
         return when {
             sign.isNotEmpty() -> sign
+            !city.boroughHeadings -> name(terminal)
             station.boro != MANHATTAN && viaManhattan -> "Manhattan"
             end.boro != station.boro -> end.boroLabel
             station.boro != MANHATTAN -> station.boroLabel
@@ -393,7 +380,7 @@ object Directions {
 
     private fun name(stop: Pair<Station, Platform>) = stop.second.name.ifEmpty { stop.first.name }
 
-    private fun lastStop(terminal: Pair<Station, Platform>) = shortName(name(terminal))
+    private fun lastStop(terminal: Pair<Station, Platform>) = if (city.boroughHeadings) shortName(name(terminal)) else name(terminal)
 
     /** A train due at the station, before it is settled what to call its direction. */
     private class Due(
@@ -419,7 +406,30 @@ object Directions {
     fun arrivals(station: Station, catalog: Catalog, feeds: Map<String, GtfsRealtime.Feed>, nowSeconds: Long): List<Arrival> {
         val platforms = station.platforms.associateBy { it.stop }
         val due = ArrayList<Due>()
+        val rows = ArrayList<Arrival>()
         for ((slug, feed) in feeds) for (trip in feed.trips) {
+            val named = trip.destination
+            if (named != null) {
+                // A row of a station board: one stop and where it is going, nothing behind it.
+                val stop = trip.stops.firstOrNull() ?: continue
+                val platform = platforms[stop.stopId.dropLast(1)] ?: continue
+                val side = side(trip.route, platform.stop, stop.stopId.last()) ?: continue
+                if (stop.time < nowSeconds - 30) continue
+                // Ending here is the same as it being the last stop: not something to wait for.
+                if (trip.endsAt?.let { catalog.stop(it)?.first?.id } == station.id) continue
+                rows += Arrival(
+                    route = Routes.display(trip.route),
+                    direction = side,
+                    epochSeconds = stop.time,
+                    heading = platform.sign(side).ifEmpty { named },
+                    destination = named,
+                    assigned = trip.assigned,
+                    stop = platform.stop,
+                    feed = slug,
+                    trip = trip.id,
+                )
+                continue
+            }
             for ((index, stop) in trip.stops.withIndex()) {
                 val id = stop.stopId
                 if (id.length < 2) continue
@@ -428,11 +438,11 @@ object Directions {
                 if (stop.time < nowSeconds - 30) continue
                 val ahead = trip.stops.subList(index + 1, trip.stops.size).mapNotNull { catalog.stop(it.stopId.dropLast(1)) }
                 val terminal = ahead.lastOrNull() ?: continue
-                val viaManhattan = ahead.any { it.first.boro == MANHATTAN }
+                val viaManhattan = city.boroughHeadings && ahead.any { it.first.boro == MANHATTAN }
                 due += Due(slug, trip, platform, side, stop.time, terminal, viaManhattan, heading(station, platform, side, terminal, viaManhattan))
             }
         }
-        untangle(due)
+        if (city.boroughHeadings) untangle(due)
         return due
             .map {
                 Arrival(
@@ -447,6 +457,7 @@ object Directions {
                     trip = it.trip.id,
                 )
             }
+            .plus(rows)
             // The feeds now and then list one train under two trips. The copy that a train
             // has been given is the one to keep.
             .sortedBy { !it.assigned }

@@ -289,7 +289,7 @@ object Planner {
      * They take a stop off such a trip as its time goes by, and nearly always give it its
      * train a minute or two after it was to set out.
      */
-    private val KEEPS_AN_EMPTY_TRIP = setOf("gtfs", "gtfs-l", "gtfs-si")
+    private val keepsAnEmptyTrip: Set<String> get() = Cities.current.keepsAnEmptyTrip
 
     /** Every feed a train between the two could be in: the ones either station is looked for in. */
     fun slugs(from: Station, to: Station): List<String> = (Feeds.slugsFor(from) + Feeds.slugsFor(to)).distinct().sorted()
@@ -384,7 +384,7 @@ object Planner {
         val feed = live[due.feed] ?: return@mapNotNull null
         val trip = trips.getValue(due.feed)[due.trip]?.takeIf { it.id.isNotEmpty() } ?: return@mapNotNull null
         val train = Train.of(due.feed, feed, trip, catalog)
-        if (!train.assigned && due.feed in KEEPS_AN_EMPTY_TRIP && setsOut(trip) < now) return@mapNotNull null
+        if (!train.assigned && due.feed in keepsAnEmptyTrip && setsOut(trip) < now) return@mapNotNull null
         val on = train.place(due.stop)
         if (on < 0) return@mapNotNull null
         Boarding(due, train, on)
@@ -483,10 +483,12 @@ object Planner {
      * before the first stop listed. New York keeps a whole number of hours from the feeds'
      * own clock, so no date or time zone comes into it. That holds for as long as less
      * than an hour of stops has come off the list. An id that opens with no time leaves
-     * the first stop's own time to go by.
+     * the first stop's own time to go by, and so does every id of a city whose trip ids
+     * do not say when a trip sets out: see [City.tripIdsStartAt].
      */
     internal fun setsOut(trip: GtfsRealtime.Trip): Long {
         val first = trip.stops.first().time
+        if (!Cities.current.tripIdsStartAt) return first
         val hundredths = trip.id.substringBefore('_', "").takeIf { head -> head.isNotEmpty() && head.all { it in '0'..'9' } }?.toLongOrNull() ?: return first
         val intoTheHour = hundredths * 6 / 10 % HOUR
         return first - ((first - intoTheHour + AHEAD_OF_ITS_ID).mod(HOUR) - AHEAD_OF_ITS_ID)

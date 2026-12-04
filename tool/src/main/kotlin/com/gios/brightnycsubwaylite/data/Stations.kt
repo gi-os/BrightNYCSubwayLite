@@ -1,6 +1,8 @@
 package com.gios.brightnycsubwaylite.data
 
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.Json
 import kotlin.math.asin
 import kotlin.math.cos
@@ -99,18 +101,62 @@ data class Station(
     }
 }
 
+/**
+ * [city] names the city the file is for. [stops] and [routes] are the two tables a city's
+ * feed is rewritten with, and a file for New York has neither: see [City.tripRewrite].
+ */
 @Serializable
-private data class StationsFile(val stations: List<Station>)
+private data class StationsFile(
+    val stations: List<Station>,
+    val city: String = "",
+    val stops: Map<String, String> = emptyMap(),
+    val routes: Map<String, String> = emptyMap(),
+    val colors: Map<String, String> = emptyMap(),
+    val lines: Map<String, String> = emptyMap(),
+    @SerialName("stops_etd") val etdStops: Map<String, JsonElement> = emptyMap(),
+    @SerialName("colors_etd") val etdColors: Map<String, String> = emptyMap(),
+)
 
-/** Every station, indexed the three ways the tool looks them up. */
-class Catalog(val stations: List<Station>) {
+/**
+ * The tables a station-board source is read with, which only the three cities that have no
+ * feed of trips carry. [colors] turns PATH's line colors into labels, [lines] SEPTA's line
+ * names, [etdStops] a BART station into its platform (or, for a station with two, a platform
+ * for each line) and [etdColors] BART's colors into labels.
+ */
+class BoardTables(
+    val colors: Map<String, String> = emptyMap(),
+    val lines: Map<String, String> = emptyMap(),
+    val etdStops: Map<String, JsonElement> = emptyMap(),
+    val etdColors: Map<String, String> = emptyMap(),
+)
+
+/**
+ * Every station, indexed the three ways the tool looks them up.
+ *
+ * [feedStops] turns a stop id of the city's own feed into the id of the platform that holds
+ * it, and [feedRoutes] a route id of that feed into the label the stations use for the
+ * line. Both are empty where the feed already speaks in the station file's own ids.
+ * [lineWords] are the words search takes for a line besides its label, by label.
+ */
+class Catalog(
+    val stations: List<Station>,
+    val feedStops: Map<String, String> = emptyMap(),
+    val feedRoutes: Map<String, String> = emptyMap(),
+    lineWords: Map<String, List<String>> = emptyMap(),
+    val boardTables: BoardTables = BoardTables(),
+) {
+    val colors: Map<String, String> get() = boardTables.colors
+    val lines: Map<String, String> get() = boardTables.lines
+    val etdStops: Map<String, JsonElement> get() = boardTables.etdStops
+    val etdColors: Map<String, String> get() = boardTables.etdColors
+
     private val byId = stations.associateBy { it.id }
     private val byStop: Map<String, Pair<Station, Platform>> =
         stations.flatMap { st -> st.platforms.map { it.stop to (st to it) } }.toMap()
 
     private val sharedNames: Set<String> = stations.groupingBy { it.name }.eachCount().filterValues { it > 1 }.keys
 
-    val search = StationSearch(stations)
+    val search = StationSearch(stations, lineWords)
 
     fun station(id: String): Station? = byId[id]
 
@@ -152,6 +198,12 @@ class Catalog(val stations: List<Station>) {
     companion object {
         private val json = Json { ignoreUnknownKeys = true }
 
-        fun parse(text: String): Catalog = Catalog(json.decodeFromString<StationsFile>(text).stations)
+        fun parse(text: String): Catalog {
+            val file = json.decodeFromString<StationsFile>(text)
+            return Catalog(
+                file.stations, file.stops, file.routes, Cities.byId(file.city)?.lineWords.orEmpty(),
+                BoardTables(file.colors, file.lines, file.etdStops, file.etdColors),
+            )
+        }
     }
 }

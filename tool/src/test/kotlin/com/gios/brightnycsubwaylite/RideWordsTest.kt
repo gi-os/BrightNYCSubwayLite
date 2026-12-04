@@ -92,12 +92,12 @@ class RideWordsTest {
     @Test
     fun aTimetableSlotIsCalledScheduledAndNotATrain() {
         val slot = seen(feed(T0, trip(JEFFERSON, T0 + 600, assigned = false)))
-        assertEquals("Scheduled for ${clockLabel(T0 + 690)}" to "Hasn't left Jefferson St yet. Scheduled times, not live.", top(slot, T0))
+        assertEquals("Scheduled for ${clockLabel(T0 + 690)}" to "Hasn't left Jefferson St yet. Scheduled times.", top(slot, T0))
         // Asked about at the stop it sets out from, the stop is not named twice.
-        assertEquals("Scheduled for ${clockLabel(T0 + 600)}" to "Hasn't left yet. Scheduled times, not live.", top(slot, T0, from = JEFFERSON))
+        assertEquals("Scheduled for ${clockLabel(T0 + 600)}" to "Hasn't left yet. Scheduled times.", top(slot, T0, from = JEFFERSON))
         // On a ride each is a sentence of its own, so a long name never pushes the last of them off its two lines.
         assertEquals(
-            listOf(null, "Scheduled for ${clock(T0 + 690)}", "Hasn't left Jefferson St yet.", "Scheduled times, not live.", "Then 8 stops to 14 St-Union Sq.", "Your stop is after 3 Av."),
+            listOf(null, "Scheduled for ${clock(T0 + 690)}", "Hasn't left Jefferson St yet.", "Scheduled times.", "Then 8 stops to 14 St-Union Sq.", "Your stop is after 3 Av."),
             said(slot, T0),
         )
         // Once that is no longer fresh it says since when, like anything else on the screen.
@@ -111,14 +111,14 @@ class RideWordsTest {
         // has mostly gone by then, and the MTA names it some minutes later. So only that is said.
         val setsOut = T0 + 600
         val due = slot.then(feed(setsOut - 20, trip(JEFFERSON, setsOut, assigned = false)))
-        assertEquals("Hasn't left Jefferson St yet. Scheduled times, not live.", top(due, setsOut - 1).second)
-        assertEquals("No train yet. Scheduled times, not live.", top(due, setsOut).second)
-        assertEquals("Hasn't left yet. Scheduled times, not live.", top(due, setsOut - 1, from = JEFFERSON).second)
-        assertEquals("No train yet. Scheduled times, not live.", top(due, setsOut + 1, from = JEFFERSON).second)
-        assertEquals("No train yet. Scheduled times, not live.", top(overdue, T0 + 751).second)
+        assertEquals("Hasn't left Jefferson St yet. Scheduled times.", top(due, setsOut - 1).second)
+        assertEquals("No train yet. Scheduled times.", top(due, setsOut).second)
+        assertEquals("Hasn't left yet. Scheduled times.", top(due, setsOut - 1, from = JEFFERSON).second)
+        assertEquals("No train yet. Scheduled times.", top(due, setsOut + 1, from = JEFFERSON).second)
+        assertEquals("No train yet. Scheduled times.", top(overdue, T0 + 751).second)
         assertEquals("Hasn't left Jefferson St yet.", said(due, setsOut - 1)[2])
         assertEquals(
-            listOf(null, "Was scheduled for ${clock(T0 + 690)}", "No train yet.", "Scheduled times, not live.", "Then 8 stops to 14 St-Union Sq.", "Your stop is after 3 Av."),
+            listOf(null, "Was scheduled for ${clock(T0 + 690)}", "No train yet.", "Scheduled times.", "Then 8 stops to 14 St-Union Sq.", "Your stop is after 3 Av."),
             said(overdue, T0 + 751),
         )
         assertEquals("No train yet.", RideWords.NO_TRAIN_YET)
@@ -567,5 +567,9 @@ class RideWordsTest {
         assertEquals("Brooklyn  ·  tap a line to favorite", StationHint.of("Brooklyn", hasFavorites = false, openedATrain = true))
         assertEquals("Brooklyn  ·  tap a train to follow it", StationHint.of("Brooklyn", hasFavorites = true, openedATrain = false))
         assertEquals("Staten Island", StationHint.of("Staten Island", hasFavorites = true, openedATrain = true))
+        // A city whose stations name no town: no dot with nothing before it, and no line at all once nothing is left to say.
+        assertEquals("Tap a line to favorite, a train to follow", StationHint.of("", hasFavorites = false, openedATrain = false))
+        assertEquals("Tap a line to favorite", StationHint.of("", hasFavorites = false, openedATrain = true))
+        assertEquals("", StationHint.of("", hasFavorites = true, openedATrain = true))
     }
 }
