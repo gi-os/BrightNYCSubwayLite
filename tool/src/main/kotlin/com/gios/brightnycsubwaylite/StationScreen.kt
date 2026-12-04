@@ -105,7 +105,7 @@ class StationViewModel(
 
     init {
         // Opened from a search that began on another station's page: the line saying so has done its work.
-        if (from != null) viewModelScope.launch { saved.learn(Hint.SEARCH_FROM) }
+        if (from != null) viewModelScope.launch { runCatching { saved.learn(Hint.SEARCH_FROM) } }
         // Started on the main thread and, with the stations already parsed, finished there
         // before the page is first drawn: a station opened from Home has Home's times on
         // its first frame. The work is picking one station's trains out of feeds already

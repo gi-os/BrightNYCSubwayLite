@@ -62,7 +62,6 @@ class SearchViewModel(
     val favorites: StateFlow<Set<String>> =
         saved.favoriteRoutes.stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
 
-
     /** The how-to lines that have done their work. Taken as all of them until read, so none flashes up. */
     val learned: StateFlow<Set<Hint>> =
         saved.learned.stateIn(viewModelScope, SharingStarted.Eagerly, Hint.entries.toSet())
