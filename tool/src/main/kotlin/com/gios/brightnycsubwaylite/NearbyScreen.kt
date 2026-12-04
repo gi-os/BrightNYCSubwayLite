@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.viewModelScope
 import com.gios.brightnycsubwaylite.data.Catalog
+import com.gios.brightnycsubwaylite.data.Cities
 import com.gios.brightnycsubwaylite.data.SavedStore
 import com.gios.brightnycsubwaylite.data.Station
 import com.gios.brightnycsubwaylite.hw.WheelBus
@@ -206,7 +207,8 @@ private object LightOsLocation : PhoneLocation {
         callRemoteServiceMethod(LightServiceMethod.GetDefaultLocation, Unit).getOrNull()
 }
 
-enum class Locating { SEARCHING, NEEDS_PERMISSION, NOT_FOUND, FOUND }
+/** [TOO_FAR] is a rider whose nearest station of this city is a long way off: in another city's country, say. */
+enum class Locating { SEARCHING, NEEDS_PERMISSION, NOT_FOUND, FOUND, TOO_FAR }
 
 /**
  * A station on the list. [meters] is the walk from a spot the phone is known to have been,
@@ -262,6 +264,11 @@ class NearbySearch(
         }
         val measured = where is Whereabouts.Here || (where is Whereabouts.Earlier && where.close)
         val nearest = catalog().nearest(where.lat, where.lon, limit = LISTED)
+        // A list of the eight stations nearest is no help from a state away.
+        if (nearest.firstOrNull()?.let { it.second > TOO_FAR_METERS } == true) {
+            _state.value = NearbyState(status = Locating.TOO_FAR, basis = where)
+            return@withLock null
+        }
         _state.value = NearbyState(
             status = Locating.FOUND,
             stations = nearest.map { (station, meters) -> Near(station, meters.takeIf { measured }) },
@@ -303,6 +310,9 @@ class NearbySearch(
 
         /** How many stations the list holds. */
         const val LISTED = 8
+
+        /** Past this the nearest station is not near: the rider is not in this city. */
+        const val TOO_FAR_METERS = 100_000.0
     }
 }
 
@@ -436,6 +446,7 @@ class NearbyScreen(sealedActivity: SealedLightActivity) :
                 Locating.SEARCHING -> "Finding stations near you…"
                 Locating.NEEDS_PERMISSION -> "Allow location to see stations near you.\n\nYour location stays on this phone."
                 Locating.NOT_FOUND -> "Could not get your location.\n\nTry again, or search for a station."
+                Locating.TOO_FAR -> "No ${Cities.current.title} stations near you."
                 Locating.FOUND -> null
             },
             // What to do next is written under what went wrong.
