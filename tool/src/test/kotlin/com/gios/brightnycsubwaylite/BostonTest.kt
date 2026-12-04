@@ -321,7 +321,7 @@ class BostonTrainTest {
             assertEquals("RL", train.route)
             assertTrue(train.assigned)
             assertTrue(train.stops.size > 5)
-            assertEquals("Ashmont (Red Line)", catalog.stopName(train.lastStop!!.platform))
+            assertEquals("Ashmont", catalog.stopName(train.lastStop!!.platform))
             val sighting = train.seenFrom("harsq.RL", now)
             assertTrue(sighting is Sighting.Coming && sighting.stopsAway > 0, sighting.toString())
             // The same feed again changes nothing.
@@ -377,24 +377,76 @@ class BostonAlertsTest {
 
     @Test
     fun onlyTheAlertsAboutRailAreKept() {
-        assertEquals(34, alerts.all.size)
+        assertEquals(38, alerts.all.size)
     }
 
     @Test
-    fun aRailAlertReachesItsStationsAndASuspensionItsWholeLine() {
-        // Green Line E: Symphony closed. No service is a suspension, so every E station has it.
+    fun anAlertThatNamesStopsReachesOnlyTheStationsThatHoldThem() {
+        // Green Line E: Symphony closed. Green Line C: inbound trains skip Hawes St and Summit Ave.
         val symphony = shownAt("Symphony")
         assertEquals("1026060", symphony.first().id)
         assertFalse(symphony.first().notice)
-        assertTrue(shownAt("Prudential").any { it.id == "1026060" })
-        assertTrue(shownAt("Heath Street").any { it.id == "1026060" })
-        assertTrue(shownAt("Harvard").none { it.id == "1026060" })
+        val hawes = catalog.stations.first { it.name.startsWith("Hawes") }.name
+        val summit = catalog.stations.first { it.name.startsWith("Summit") }.name
+        assertTrue(shownAt(hawes).any { it.id == "1044547" })
+        assertTrue(shownAt(summit).any { it.id == "1044549" })
+        val others = setOf("1026060", "1044547", "1044549")
+        // None of them is about Park Street, nor about the rest of the E and the C.
+        assertTrue(shownAt("Park Street").none { it.id in others })
+        assertTrue(shownAt("Prudential").none { it.id == "1026060" })
+        assertTrue(shownAt("Heath Street").none { it.id == "1026060" })
+        assertTrue(shownAt(hawes).none { it.id == "1044549" })
+        assertTrue(shownAt(summit).none { it.id == "1044547" })
     }
 
     @Test
-    fun aBusAlertReachesNoStation() {
-        assertTrue(alerts.all.none { it.id == "1001819" })
-        assertTrue(catalog.stations.none { st -> alerts.at(st, ALERTS_BUILT).any { it.id == "1001819" } })
+    fun anAlertThatNamesNoStopReachesEveryStationOnItsLine() {
+        val delay = GtfsRealtime.Alert(
+            id = "red-delay",
+            periods = emptyList(),
+            selectors = listOf(GtfsRealtime.Selector("Red", "", 0), GtfsRealtime.Selector("Blue", "", 0)),
+            header = "Delays on the Red and Blue Lines",
+            type = "",
+            effect = 3,
+        )
+        val held = Alerts(ALERTS_BUILT, listOfNotNull(Boston.alertReading(catalog).read(delay)))
+        assertEquals(setOf("RL", "BL"), held.all.single().lines)
+        assertFalse(held.all.single().notice)
+        listOf("Park Street", "Harvard", "Airport", "Wonderland").forEach {
+            assertEquals(listOf("red-delay"), held.at(station(it), ALERTS_BUILT).map { a -> a.id }, it)
+        }
+        assertTrue(held.at(station("Kenmore"), ALERTS_BUILT).isEmpty())
+        assertTrue(held.at(station("Haymarket"), ALERTS_BUILT).isEmpty())
+    }
+
+    @Test
+    fun aStopNamedBesideALineMakesTheAlertAboutTheStopAlone() {
+        val reading = Boston.alertReading(catalog)
+        val mixed = GtfsRealtime.Alert(
+            id = "mixed", periods = emptyList(), header = "Something at Harvard", type = "", effect = 3,
+            selectors = listOf(GtfsRealtime.Selector("Red", "", 0), GtfsRealtime.Selector("Red", "place-harsq", 0)),
+        )
+        val read = assertNotNull(reading.read(mixed))
+        assertTrue(read.lines.isEmpty())
+        assertTrue(read.appliesTo(station("Harvard")))
+        assertFalse(read.appliesTo(station("Park Street")))
+        // Stops that are no rail platform at all leave nothing to apply to.
+        val bus = mixed.copy(selectors = listOf(GtfsRealtime.Selector("Red", "", 0), GtfsRealtime.Selector("Red", "bus-stop-1", 0)))
+        assertNull(reading.read(bus))
+    }
+
+    @Test
+    fun aStationIsNamedByItsOwnIdAsOftenAsByAPlatform() {
+        // Oak Grove's escalator for the commuter rail platform names the station and its buses.
+        assertTrue(shownAt("Oak Grove").any { it.id == "1001819" })
+        assertTrue(shownAt("Malden Center").any { it.id == "1001821" })
+        assertTrue(shownAt("Park Street").none { it.id == "1001819" })
+    }
+
+    @Test
+    fun anAlertAboutNoRailAtAllReachesNoStation() {
+        assertTrue(alerts.all.none { it.id == "1000001" })
+        assertTrue(catalog.stations.none { st -> alerts.at(st, ALERTS_BUILT).any { it.id == "1000001" } })
     }
 
     @Test

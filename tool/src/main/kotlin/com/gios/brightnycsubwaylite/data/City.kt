@@ -230,7 +230,7 @@ object Boston : OneFeedCity() {
 
     override fun tripRewrite(catalog: Catalog): GtfsRealtime.TripRewrite = LookupRewrite(catalog.feedRoutes, catalog.feedStops)
 
-    override fun alertReading(catalog: Catalog): AlertReading = StandardAlerts(catalog.feedRoutes, catalog.feedStops)
+    override fun alertReading(catalog: Catalog): AlertReading = StandardAlerts(catalog)
 
     /** The colors riders call the lines by. The three Green Line branches and the E share one. */
     override val lineWords = mapOf(
@@ -348,7 +348,7 @@ object Minneapolis : OneFeedCity() {
     override fun tripRewrite(catalog: Catalog): GtfsRealtime.TripRewrite =
         LookupRewrite(catalog.feedRoutes, catalog.feedStops, neverArrives = true)
 
-    override fun alertReading(catalog: Catalog): AlertReading = StandardAlerts(catalog.feedRoutes, catalog.feedStops)
+    override fun alertReading(catalog: Catalog): AlertReading = StandardAlerts(catalog)
 
     override val lineWords = mapOf(
         "B" to listOf("blue"),
@@ -434,26 +434,51 @@ class TowardTheHub(
 
 /**
  * Reads alerts that say what they mean the standard GTFS-realtime way, with the station
- * file's two tables. The words are the header. The effect says how much it matters:
+ * file's tables. The words are the header. The effect says how much it matters:
  * no service is a suspension, a reduced or delayed or detoured or modified service or a
  * moved stop is an alert, and everything else (extra service, an elevator out, no effect
  * at all) is a notice, which only a station's own page shows. They go suspensions first,
  * then the alerts, then the notices, each by effect, and a feed's own order is kept among
  * those of one effect.
  *
- * What an alert names is turned into what the stations are matched on: a route through
- * [routes], a stop through [stops]. An alert that names no rail route and no rail stop is
- * about something else, and is dropped. Most are about buses.
+ * What an alert names is turned into what the stations are matched on. An alert that names
+ * a stop is about the stations that hold one of those stops and nobody else, whatever line
+ * it names beside them: a station closed on the Green Line's E Branch is not news at Park
+ * Street. A stop is a platform through the stops table, or a station by its own id (an
+ * agency names a station as often as a platform). Stops that are none of this city's rail
+ * are left out, and an alert left with none is about something else, and is dropped. Most
+ * are about buses. Only an alert that names no stop at all is about a whole line, through
+ * the routes table, and reaches every station on it.
  */
-class StandardAlerts(private val routes: Map<String, String>, private val stops: Map<String, String>) : AlertReading {
+class StandardAlerts(
+    private val routes: Map<String, String>,
+    private val stops: Map<String, String>,
+    private val platformsOf: (String) -> List<String> = { emptyList() },
+) : AlertReading {
+    constructor(catalog: Catalog) : this(
+        catalog.feedRoutes,
+        catalog.feedStops,
+        { id -> catalog.station(id)?.platforms?.map { it.stop }.orEmpty() },
+    )
+
     override fun read(alert: GtfsRealtime.Alert): ServiceAlert? {
-        val selectors = ownSelectors(alert, routes, stops)
+        val selectors = if (alert.selectors.any { it.stop.isNotEmpty() }) {
+            alert.selectors.filter { it.stop.isNotEmpty() }
+                .flatMap { selector ->
+                    val platforms = stops[selector.stop]?.let { listOf(it) } ?: platformsOf(selector.stop)
+                    platforms.map { GtfsRealtime.Selector(routes[selector.route].orEmpty(), it, 0) }
+                }
+                .distinct()
+        } else {
+            alert.selectors.mapNotNull { selector -> routes[selector.route]?.let { GtfsRealtime.Selector(it, "", 0) } }.distinct()
+        }
         if (selectors.isEmpty()) return null
         val effect = alert.effect
         return Alerts.build(
             alert = alert.copy(selectors = selectors),
             text = Alerts.tidy(alert.header),
-            suspended = effect == NO_SERVICE,
+            // Which stations a suspension reaches is settled by what it names, like any other.
+            suspended = false,
             notice = effect != NO_SERVICE && effect !in ALERTS,
             priority = when {
                 effect == NO_SERVICE -> 100
