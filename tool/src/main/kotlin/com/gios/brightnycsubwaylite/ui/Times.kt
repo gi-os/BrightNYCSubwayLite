@@ -37,7 +37,7 @@ fun timeWords(minutes: List<Int>): List<String> {
  * Said above anything that is no longer a live picture, with the time it was one. [what]
  * is what is old: a board's times, or the trains in a list.
  */
-fun notLive(asOf: Long, what: String = "Times"): String = "Not live. $what as of ${clockLabel(asOf)}."
+fun notLive(asOf: Long, what: String = "Times"): String = "$what last updated ${clockLabel(asOf)}."
 
 /** The same as one phrase: "2, 9, 17 min". */
 fun timesLabel(minutes: List<Int>): String = timeWords(minutes).joinToString(", ")

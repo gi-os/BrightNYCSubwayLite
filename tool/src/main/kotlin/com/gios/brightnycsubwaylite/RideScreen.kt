@@ -395,12 +395,12 @@ internal object OtherTrainWords {
     fun instead(view: OtherTrains.Choice.View, to: String): String? = when (view) {
         OtherTrains.Choice.View.Loading -> Board.View.Loading.text
         OtherTrains.Choice.View.Unavailable -> Board.View.Unavailable.text
-        is OtherTrains.Choice.View.Trains -> if (view.trains.isEmpty()) "No trains on their way to $to right now." else null
+        is OtherTrains.Choice.View.Trains -> if (view.trains.isEmpty()) "No trains to $to right now." else null
     }
 
     fun pick(to: String): String = "Trains on their way to $to. Pick the one whose next stop matches what you hear or see."
 
-    const val FOLLOWED = "the one you are following"
+    const val FOLLOWED = "your train"
 }
 
 @Composable

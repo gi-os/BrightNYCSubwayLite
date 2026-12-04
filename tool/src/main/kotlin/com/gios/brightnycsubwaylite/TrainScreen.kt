@@ -105,7 +105,7 @@ class TrainViewModel(
 
 /** The sentences on a train's page that are not about where the train is. */
 internal object TrainPageWords {
-    const val TAP = "Tap your stop to count down to it."
+    const val TAP = "Tap your stop to count down."
 
     /**
      * What the page says in place of the train's stops, or null when it has stops to
@@ -126,7 +126,7 @@ internal object TrainPageWords {
 
     /**
      * The line under the top two that dates a change to the train's stops, or null. A
-     * train that no longer stops here has said so already: "Its stops have changed."
+     * train that no longer stops here has said so already: "Stops changed."
      */
     fun changed(train: Train, sighting: Sighting): String? =
         if (train.changed > 0 && sighting !is Sighting.Skipping) RideWords.changed(train.changed) else null

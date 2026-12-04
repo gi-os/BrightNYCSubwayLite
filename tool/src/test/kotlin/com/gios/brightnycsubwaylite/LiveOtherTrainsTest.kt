@@ -92,7 +92,7 @@ class LiveOtherTrainsTest {
         phone.offline()
         list.resume()
         assertEquals(OtherTrains.Choice.View.Unavailable, list.says())
-        assertEquals("Times unavailable. Check your connection.", OtherTrainWords.instead(list.says(), "14 St-Union Sq"))
+        assertEquals("Could not load times. Check your connection.", OtherTrainWords.instead(list.says(), "14 St-Union Sq"))
         // A list only a few minutes old is shown as it stands while it is asked for again.
         phone.online()
         phone.elapse(30)
@@ -174,6 +174,6 @@ class LiveOtherTrainsTest {
         // Which is the only way a train held at one stop on these lines is ever told as held.
         phone.elapse(210)
         assertEquals(start + 265, list.choice.value.asOf)
-        assertEquals("Standing at Jefferson St since ${clockLabel(start - 15)}", said())
+        assertEquals("Stopped at Jefferson St since ${clockLabel(start - 15)}", said())
     }
 }

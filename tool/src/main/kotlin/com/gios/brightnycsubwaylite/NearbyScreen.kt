@@ -161,7 +161,7 @@ sealed interface Whereabouts {
 fun basisNote(where: Whereabouts): String? = when (where) {
     is Whereabouts.Earlier -> {
         val taken = clockLabel(where.atSeconds)
-        if (where.close) "Location from $taken." else "Approximate location from $taken."
+        if (where.close) "Location as of $taken." else "Approximate location as of $taken."
     }
     is Whereabouts.Roughly -> "Approximate location."
     is Whereabouts.DefaultLocation -> "Using your default location."
@@ -434,8 +434,8 @@ class NearbyScreen(sealedActivity: SealedLightActivity) :
             },
             message = when (state.status) {
                 Locating.SEARCHING -> "Finding stations near you…"
-                Locating.NEEDS_PERMISSION -> "Allow location to see the stations closest to you.\n\nYour location stays on the phone."
-                Locating.NOT_FOUND -> "Can’t find your location right now.\n\nTry again outside, or search for a station."
+                Locating.NEEDS_PERMISSION -> "Allow location to see stations near you.\n\nYour location stays on this phone."
+                Locating.NOT_FOUND -> "Could not get your location.\n\nTry again, or search for a station."
                 Locating.FOUND -> null
             },
             // What to do next is written under what went wrong.

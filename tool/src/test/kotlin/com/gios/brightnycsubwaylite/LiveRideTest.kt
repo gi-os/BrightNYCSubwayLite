@@ -34,7 +34,7 @@ class LiveRideTest {
     private fun train(id: String, at: Long = phone.now): Train =
         assertNotNull(Train.find("gtfs-l", TrainFeeds.later(Fixtures.lFeed, at - 5 - Fixtures.lFeed.timestamp), id, Fixtures.catalog))
 
-    /** A ride from Morgan Av to 14 St-Union Sq, as tapped on the train's page just now. */
+    /** A ride from Morgan Av to 14 St-Union Sq, as tapped on the train's page right now. */
     private fun tapped(id: String = first) = Ride(train(id), from = "L14", to = "L03")
 
     private fun kept(): Ride? = runBlocking { saved.ride.first() }

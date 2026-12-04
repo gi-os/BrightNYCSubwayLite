@@ -209,7 +209,7 @@ class ChangesTest {
         val slotWords = PlanWords.change(slot, plan("125", "292"), now, catalog)
         assertEquals("Arrives at ${clockLabel(slot.arrives)}", slotWords.arrives)
         assertEquals("11:48:00", clock(slot.arrives))
-        assertEquals("The second train's times are the timetable's.", slotWords.warning)
+        assertEquals("The second train's times are scheduled, not live.", slotWords.warning)
         assertTrue(!slotWords.sure)
     }
 }

@@ -449,12 +449,12 @@ class ReplayTest {
             // Its time at Morgan Av is still two minutes off. Only its being left where it was keeps "Here in about" back.
             val now = last.asOf + later
             assertTrue(coming.due > now + 60)
-            assertEquals("Its next stop was Myrtle-Wyckoff Avs.", RideWords.top(coming, "Morgan Av", now, catalog).detail)
+            assertEquals("Next stop was Myrtle-Wyckoff Avs.", RideWords.top(coming, "Morgan Av", now, catalog).detail)
             val statement = RideWords.statement(Ride(last, morgan, unionSq), now, catalog)
             assertEquals(listOf("Then 8 stops to 14 St-Union Sq."), statement.body.map(::plain))
-            assertEquals(listOf("Its next stop was Myrtle-Wyckoff Avs.", "Yours comes after 3 Av."), statement.aside.map(::plain))
+            assertEquals(listOf("Next stop was Myrtle-Wyckoff Avs.", "Your stop is after 3 Av."), statement.aside.map(::plain))
         }
-        // The clock comes round to its old last time, and it has not "finished its run".
+        // The clock comes round to its old last time, and it has not "reached its last stop".
         val at1132 = l.feeds.indexOfFirst { it.timestamp >= trains.last().stops.last().time }
         assertTrue(at1132 in 40..44)
         assertEquals(Sighting.Lost(ranOut = false), trains.last().seenFrom(platform("8 Av", "L"), l.feeds.last().timestamp))
@@ -592,18 +592,18 @@ class ReplayTest {
         val said = RideWords.statement(Ride(trains[10], vanWyck, jamaicaCenter), e.feeds[10].timestamp, catalog)
         assertEquals("Next" to "stop is Jamaica Center-Parsons/Archer", said.figure to said.headline)
         assertEquals(emptyList(), said.body)
-        assertEquals(listOf("Standing at Sutphin Blvd-Archer Av-JFK Airport since ${clockLabel(1794846463L)}."), said.aside)
+        assertEquals(listOf("Stopped at Sutphin Blvd-Archer Av-JFK Airport since ${clockLabel(1794846463L)}."), said.aside)
 
         // The download at 11:30:57 is the last to get through, three and a quarter minutes into the stay. The clock
         // running on to four minutes does not make the train held: it was not, by the last word of it. So the
-        // screen never says "Standing at" and then counts from the times that would have disowned.
+        // screen never says "Stopped at" and then counts from the times that would have disowned.
         val before = trains[8]
         assertEquals(1794846657L, before.asOf)
         (0L..300L).forEach { later ->
             val now = before.asOf + later
             assertFalse(before.whereAt(now)?.how == Train.How.HELD, "$later s on")
             val statement = RideWords.statement(Ride(before, vanWyck, jamaicaCenter), now, catalog)
-            assertTrue((statement.body + statement.aside).none { it.startsWith("Standing at") }, "$later s on")
+            assertTrue((statement.body + statement.aside).none { it.startsWith("Stopped at") }, "$later s on")
         }
         // The download at 11:32:57 is the last to get through, with the train held. It is left where it was: the
         // count stays at "next" for the five minutes anything is said, and never becomes "now" by its times.
@@ -616,14 +616,14 @@ class ReplayTest {
             assertEquals(later <= 60, next.sure)
         }
         val grey = RideWords.statement(Ride(after, vanWyck, jamaicaCenter), after.asOf + 120, catalog)
-        assertEquals(listOf("Last seen standing at Sutphin Blvd-Archer Av-JFK Airport."), grey.aside)
-        assertEquals("No word since ${clockLabel(after.asOf)}. This is where it was then.", grey.note)
+        assertEquals(listOf("Last seen at Sutphin Blvd-Archer Av-JFK Airport."), grey.aside)
+        assertEquals("No update since ${clockLabel(after.asOf)}. Showing its last position.", grey.note)
     }
 
     @Test
     fun onEveryTrainInEveryReplayATrainCalledHeldIsNeverCountedOnWithoutNewWordOfIt() {
         // Whatever the last download to get through, and however long the screen then sits: once it has said
-        // "Standing at ... since", only new word of the train moves the count or gives it a time again.
+        // "Stopped at ... since", only new word of the train moves the count or gives it a time again.
         val replays = mapOf(
             "gtfs-l" to listOf(l, Fixtures.lGoneMidRun),
             "gtfs" to listOf(one, Fixtures.fiveHeld, Fixtures.sevenHeldThenOff, Fixtures.fourNamesakes, Fixtures.shuttleStarting, Fixtures.fourAtItsTerminal),
@@ -692,9 +692,9 @@ class ReplayTest {
         assertEquals(g.feeds[5].timestamp, changed.changed)
         val statement = RideWords.statement(Ride(changed, classon, broadway), g.feeds[5].timestamp, catalog)
         assertEquals("This train no longer stops at Broadway.", statement.headline)
-        assertEquals(listOf("Its next stops are Bedford-Nostrand Avs, then Metropolitan Av."), statement.body)
+        assertEquals(listOf("Next stops are Bedford-Nostrand Avs, then Metropolitan Av."), statement.body)
         val top = RideWords.top(changed.seenFrom(broadway, g.feeds[5].timestamp), "Broadway", g.feeds[5].timestamp, catalog)
-        assertEquals("Not stopping at Broadway" to "Its stops have changed. Its next stops are Bedford-Nostrand Avs, then Metropolitan Av.", top.head to top.detail)
+        assertEquals("Not stopping at Broadway" to "Stops changed. Next stops are Bedford-Nostrand Avs, then Metropolitan Av.", top.head to top.detail)
         // Waiting at Broadway for Metropolitan Av, the rider is told the same, and is not counted as aboard.
         assertEquals(
             listOf("waiting 4", "waiting 4", "waiting 3", "waiting 3", "waiting 3") + listOf("dropped Broadway*") + List(3) { "dropped Broadway" },
@@ -727,7 +727,7 @@ class ReplayTest {
         assertTrue(named.behind.all { it.time == 0L })
         assertTrue(named.dropped.isEmpty())
         val statement = RideWords.statement(Ride(named, forestHills, woodhaven), m.feeds[15].timestamp, catalog)
-        assertEquals("This train has left Woodhaven Blvd." to listOf("Its next stop is Elmhurst Av."), plain(statement.headline) to statement.body.map(::plain))
+        assertEquals("This train has left Woodhaven Blvd." to listOf("Next stop is Elmhurst Av."), plain(statement.headline) to statement.body.map(::plain))
         // Nobody saw it leave, so the ride goes by when it was at Elmhurst Av: over ten minutes after that, not an hour on at the end of its run.
         val elmhurst = named.stops.first().time
         assertEquals(1794847465L, elmhurst)
@@ -735,7 +735,7 @@ class ReplayTest {
         assertFalse(Ride(named, forestHills, woodhaven).over(elmhurst + Ride.OVER_AFTER))
         assertTrue(Ride(named, forestHills, woodhaven).over(elmhurst + Ride.OVER_AFTER + 1))
 
-        // While it had no train, "It has not left yet" was only said until its time to set out. Past that the train
+        // While it had no train, "Hasn't left yet" was only said until its time to set out. Past that the train
         // was in fact running, and the screen said only what was known: that no train had been reported.
         val setsOut = 1794847050L
         val sixtySeventh = platform("67 Av", "M")
@@ -744,11 +744,11 @@ class ReplayTest {
             val body = RideWords.statement(Ride(trip, forestHills, woodhaven), now, catalog).body
             val page = RideWords.top(trip.seenFrom(sixtySeventh, now), "67 Av", now, catalog).detail
             if (now < setsOut) {
-                assertEquals("It has not left yet.", body.first())
-                assertEquals("It has not left Forest Hills-71 Av yet. These are timetable times.", page)
+                assertEquals("Hasn't left yet.", body.first())
+                assertEquals("Hasn't left Forest Hills-71 Av yet. Scheduled times, not live.", page)
             } else {
-                assertEquals("No train reported yet.", body.first())
-                assertEquals("No train reported yet. These are timetable times.", page)
+                assertEquals("No train yet.", body.first())
+                assertEquals("No train yet. Scheduled times, not live.", page)
             }
         }
         assertEquals(List(2) { true } + List(13) { false }, m.feeds.take(15).map { it.timestamp < setsOut })

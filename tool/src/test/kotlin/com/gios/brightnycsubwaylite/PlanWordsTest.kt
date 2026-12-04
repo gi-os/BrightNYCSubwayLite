@@ -70,11 +70,11 @@ class PlanWordsTest {
         assertFalse(slot.running)
         // The same two lines as a moving train's, with "at" for "about", and a line under them that says whose times they are.
         assertEquals(
-            listOf("Leaves at ${clock(slot.leaves)}", "Arrives at ${clock(slot.arrives)}", "Uptown  ·  to Parkchester  ·  1 stop", "These are timetable times."),
+            listOf("Leaves at ${clock(slot.leaves)}", "Arrives at ${clock(slot.arrives)}", "Uptown  ·  to Parkchester  ·  1 stop", "Scheduled times, not live."),
             plan.said("096200_6..N03R"),
         )
         assertEquals(
-            listOf("Leaves there at ${clock(slot.leaves)}", "Arrives here at ${clock(slot.arrives)}", "Uptown  ·  to Parkchester  ·  1 stop", "These are timetable times."),
+            listOf("Leaves there at ${clock(slot.leaves)}", "Arrives here at ${clock(slot.arrives)}", "Uptown  ·  to Parkchester  ·  1 stop", "Scheduled times, not live."),
             plan.said("096200_6..N03R", here = true),
         )
         assertFalse(PlanWords.row(slot, plan, now, catalog).sure)
@@ -133,7 +133,7 @@ class PlanWordsTest {
         val feed = GtfsRealtime.Feed(t0, listOf(trip), mapOf("held" to GtfsRealtime.Position("640N", GtfsRealtime.Status.STOPPED, t0 - 5)))
         val plan = Planner.plan(unionSq, grandCentral, catalog, mapOf("gtfs" to feed), t0)
         val said = PlanWords.row(plan.trains.single(), plan, t0, catalog)
-        assertEquals("Standing at Brooklyn Bridge-City Hall since ${clockLabel(t0 - 200)}. Its times will slip.", said.warning)
+        assertEquals("Stopped at Brooklyn Bridge-City Hall since ${clockLabel(t0 - 200)}. Times may change.", said.warning)
         assertFalse(said.sure)
         assertEquals("Leaves in about 2 min", said.leaves)
         // With no word of where the train is, nothing is said of it.
@@ -157,10 +157,10 @@ class PlanWordsTest {
 
     @Test
     fun whatCouldNotBeCheckedIsNamedByLine() {
-        assertEquals("Could not check the L just now.", PlanWords.unchecked(listOf("L")))
-        assertEquals("Could not check the A C E just now.", PlanWords.unchecked(listOf("A", "C", "E")))
+        assertEquals("Could not check the L right now.", PlanWords.unchecked(listOf("L")))
+        assertEquals("Could not check the A C E right now.", PlanWords.unchecked(listOf("A", "C", "E")))
         // With no line to name, something could not be looked at all the same.
-        assertEquals("Could not check just now.", PlanWords.unchecked(emptyList()))
+        assertEquals("Could not check right now.", PlanWords.unchecked(emptyList()))
     }
 
     @Test
@@ -184,10 +184,10 @@ class PlanWordsTest {
         // Too old to offer anything, with an answer on its way: loading, not a failure.
         val old = now + Planner.FRESH_FOR + 30
         assertEquals("Loading…", instead(LivePlan.Following(whole, loading = true), at = old))
-        assertEquals("Could not check the L just now.\n\nCheck your connection.", instead(LivePlan.Following(whole, loading = false), at = old))
+        assertEquals("Could not check the L right now.\n\nCheck your connection.", instead(LivePlan.Following(whole, loading = false), at = old))
         // The L's feed could not be had: the list that had trains does not say there are none.
         val without = Planner.plan(morgan, unionSq, catalog, mapOf("gtfs" to day.feeds.getValue("gtfs"), "gtfs-nqrw" to day.feeds.getValue("gtfs-nqrw")), now)
-        assertEquals("Could not check the L just now.\n\nCheck your connection.", instead(LivePlan.Following(without, loading = false)))
+        assertEquals("Could not check the L right now.\n\nCheck your connection.", instead(LivePlan.Following(without, loading = false)))
         // Nothing runs from Morgan Av to Times Sq, and with every feed in hand that is said.
         val timesSq = Fixtures.station("Times Sq-42 St")
         val none = plan(morgan, timesSq)
@@ -195,7 +195,7 @@ class PlanWordsTest {
         assertEquals("No later direct train from Morgan Av to Times Sq-42 St right now.", instead(LivePlan.Following(none, loading = false), later = true))
         // With one of them missing it is not: a train can run between two stations that share no line.
         val partly = Planner.plan(morgan, timesSq, catalog, mapOf("gtfs-l" to day.feeds.getValue("gtfs-l")), now)
-        assertEquals("Could not check just now.\n\nCheck your connection.", instead(LivePlan.Following(partly, loading = false)))
+        assertEquals("Could not check right now.\n\nCheck your connection.", instead(LivePlan.Following(partly, loading = false)))
         assertEquals("Tap a train to count down its stops.", DirectWords.TAP)
     }
 
@@ -205,12 +205,12 @@ class PlanWordsTest {
         assertEquals("From Morgan Av", PlanWords.from(morgan))
         assertEquals("To 14 St-Union Sq", PlanWords.to(unionSq))
         assertEquals("Tap to follow a train.", PlanWords.TAP)
-        assertEquals("1 other train to choose from.", PlanWords.others(1))
-        assertEquals("3 other trains to choose from.", PlanWords.others(3))
+        assertEquals("1 more train.", PlanWords.others(1))
+        assertEquals("3 more trains.", PlanWords.others(3))
         assertEquals("No direct train from Morgan Av to 14 St-Union Sq right now.", PlanWords.none(plan, later = false))
         assertEquals("No later direct train from Morgan Av to 14 St-Union Sq right now.", PlanWords.none(plan, later = true))
         assertEquals("No direct train right now.", PlanWords.NONE_HERE)
-        assertEquals("Trains that leave after about ${clockLabel(now)}.", PlanWords.after(now))
+        assertEquals("Trains leaving after about ${clockLabel(now)}.", PlanWords.after(now))
     }
 
     @Test
@@ -222,10 +222,10 @@ class PlanWordsTest {
                 val lines = listOfNotNull(row.leaves, row.arrives)
                 if (train.running) {
                     assertTrue(lines.all { "about" in it || it.endsWith("now") }, lines.toString())
-                    assertTrue(row.warning != "These are timetable times.")
+                    assertTrue(row.warning != "Scheduled times, not live.")
                 } else {
                     assertTrue(lines.all { " at " in it } && lines.none { "about" in it }, lines.toString())
-                    assertEquals("These are timetable times.", row.warning)
+                    assertEquals("Scheduled times, not live.", row.warning)
                     assertFalse(row.sure)
                 }
             }

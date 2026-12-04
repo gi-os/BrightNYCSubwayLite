@@ -109,8 +109,8 @@ class BoardViewTest {
     @Test
     fun theSentencesAreTheOnesRidersKnow() {
         assertEquals("Loading…", View.Loading.text)
-        assertEquals("Times unavailable. Check your connection.", View.Unavailable.text)
-        assertEquals("No trains due right now.", View.NoTrains.text)
+        assertEquals("Could not load times. Check your connection.", View.Unavailable.text)
+        assertEquals("No trains right now.", View.NoTrains.text)
     }
 
     @Test

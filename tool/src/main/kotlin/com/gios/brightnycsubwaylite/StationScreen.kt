@@ -436,7 +436,7 @@ private fun StationPage(
     // Alerts sit outside the choice below, so they read the same whether the times are
     // loading, missing or all there. A dead board is when "no L between..." matters most.
     val placed = AlertPlaces.of(alerts)
-    val asOf = alertsAsOf?.let { "Alerts as of ${clockLabel(it)}." }
+    val asOf = alertsAsOf?.let { "Alerts last updated ${clockLabel(it)}." }
     if (placed.above.isNotEmpty()) {
         AlertParagraphs(placed.above)
         val more = placed.below.size
@@ -472,7 +472,7 @@ private fun StationPage(
                     }
                 }
                 if (view.namesScheduledTrains()) {
-                    Note("Lighter times are from the timetable.", Modifier.padding(bottom = 0.5f.gridUnitsAsDp()))
+                    Note("Gray times are scheduled, not live.", Modifier.padding(bottom = 0.5f.gridUnitsAsDp()))
                 }
             }
         }
