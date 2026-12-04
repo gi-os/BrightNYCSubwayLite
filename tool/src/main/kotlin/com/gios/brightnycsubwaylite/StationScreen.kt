@@ -269,11 +269,15 @@ class StationScreen(
  * again: a line to make it a favorite, a train to see its stops and follow it.
  */
 internal object StationHint {
-    fun of(borough: String, hasFavorites: Boolean, openedATrain: Boolean): String = when {
-        !hasFavorites && !openedATrain -> "$borough  ·  tap a line to favorite, a train to follow"
-        !hasFavorites -> "$borough  ·  tap a line to favorite"
-        !openedATrain -> "$borough  ·  tap a train to follow it"
-        else -> borough
+    fun of(borough: String, hasFavorites: Boolean, openedATrain: Boolean): String {
+        val hint = when {
+            !hasFavorites && !openedATrain -> "tap a line to favorite, a train to follow"
+            !hasFavorites -> "tap a line to favorite"
+            !openedATrain -> "tap a train to follow it"
+            else -> return borough
+        }
+        // A city whose stations name no town has nothing to put before the dot.
+        return if (borough.isEmpty()) hint.replaceFirstChar { it.uppercase() } else "$borough  ·  $hint"
     }
 }
 
@@ -448,7 +452,8 @@ private fun StationPage(
 ) {
     val station = board.station
     RouteBadgeRow(routes = station.routes, favorites = favorites, onRouteClick = onRoute)
-    Note(text = hint, modifier = Modifier.padding(bottom = 0.75f.gridUnitsAsDp()))
+    // With no town to name and nothing left to teach the line is empty: keep its room, not a blank line.
+    if (hint.isNotEmpty()) Note(text = hint, modifier = Modifier.padding(bottom = 0.75f.gridUnitsAsDp())) else Spacer(Modifier.height(0.75f.gridUnitsAsDp()))
     if (wayHere != null) WayHereBlock(wayHere)
 
     // Alerts sit outside the choice below, so they read the same whether the times are

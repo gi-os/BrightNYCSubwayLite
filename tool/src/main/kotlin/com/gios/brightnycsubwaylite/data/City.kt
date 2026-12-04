@@ -139,6 +139,9 @@ abstract class City {
     companion object {
         const val PROTOBUF = "application/x-protobuf"
         const val JSON = "application/json"
+
+        /** For a server that refuses a request naming a type it does not list. */
+        const val ANY = "*/*"
     }
 }
 
@@ -382,6 +385,13 @@ object Minneapolis : OneFeedCity() {
     override val asset = "stations-msp.json"
 
     override val slug = "msp"
+
+    /**
+     * Metro Transit answers 406 to a request that asks for protobuf by name, for the trains
+     * and for the alerts alike, and sends both to one that asks for anything.
+     */
+    override val feedAccept get() = ANY
+    override val alertsAccept get() = ANY
     override val feedUrl = "https://svc.metrotransit.org/mtgtfs/tripupdates.pb"
 
     override val alertsUrl get() = "https://svc.metrotransit.org/mtgtfs/alerts.pb"

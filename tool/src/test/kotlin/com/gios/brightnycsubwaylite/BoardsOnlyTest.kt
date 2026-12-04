@@ -12,6 +12,7 @@ import com.gios.brightnycsubwaylite.data.City
 import com.gios.brightnycsubwaylite.data.Direction
 import com.gios.brightnycsubwaylite.data.Directions
 import com.gios.brightnycsubwaylite.data.GtfsRealtime
+import com.gios.brightnycsubwaylite.data.Minneapolis
 import com.gios.brightnycsubwaylite.data.Path
 import com.gios.brightnycsubwaylite.data.Philadelphia
 import com.gios.brightnycsubwaylite.data.Station
@@ -319,6 +320,9 @@ class BoardsOnlyCitiesTest {
         assertEquals("application/x-protobuf", Bart.alertsAccept)
         assertEquals("application/json", Philadelphia.feedAccept)
         assertEquals("application/x-protobuf", Philadelphia.alertsAccept)
+        // Metro Transit refuses a request that names protobuf (406 on the live server, 2026-12-04).
+        assertEquals("*/*", Minneapolis.feedAccept)
+        assertEquals("*/*", Minneapolis.alertsAccept)
         assertTrue(Bart.url("bart").startsWith("https://api.bart.gov/api/etd.aspx?cmd=etd&orig=ALL&json=y&key="))
         assertEquals("https://www.panynj.gov/bin/portauthority/ridepath.json", Path.url("path"))
     }

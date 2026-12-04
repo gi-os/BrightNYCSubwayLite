@@ -567,5 +567,9 @@ class RideWordsTest {
         assertEquals("Brooklyn  ·  tap a line to favorite", StationHint.of("Brooklyn", hasFavorites = false, openedATrain = true))
         assertEquals("Brooklyn  ·  tap a train to follow it", StationHint.of("Brooklyn", hasFavorites = true, openedATrain = false))
         assertEquals("Staten Island", StationHint.of("Staten Island", hasFavorites = true, openedATrain = true))
+        // A city whose stations name no town: no dot with nothing before it, and no line at all once nothing is left to say.
+        assertEquals("Tap a line to favorite, a train to follow", StationHint.of("", hasFavorites = false, openedATrain = false))
+        assertEquals("Tap a line to favorite", StationHint.of("", hasFavorites = false, openedATrain = true))
+        assertEquals("", StationHint.of("", hasFavorites = true, openedATrain = true))
     }
 }
